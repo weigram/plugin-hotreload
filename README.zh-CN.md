@@ -252,7 +252,7 @@ JVM，也不往项目里写文件。
 
 插件在 IDE 的 Run / Debug 旁边加自己的入口：
 
-- **Hot Reload: Run Current File** / **Debug Current File**：编辑器、编辑器标签、项目树右键，按当前文件对应的运行配置启动 executor
+- **Hot Reload: Run Current File** / **Debug Current File**：编辑器、编辑器标签、项目树右键，按当前文件对应的运行配置启动 executor。自动识别漏掉的类要先保存配置：用 gutter 跑一次，再在运行配置选择器里 **Save '<name>' Configuration**（或在 **Edit Configurations…** 新建 Application 并选主类），之后它就在 `.openidea/run.toml` 里，这条命令能认出来；Services 那条不受影响。
 - **Hot Reload: Run** / **Hot Reload: Debug**：**Services** 里运行配置的右键菜单（Spring Boot / Application / JAR Application），启动你选中的那一条
 
 agent 绑定在 executor 上（`executor = "Hot Reload"`），所以 **IDE 自带的 Run / Debug 不带 agent，也不带插件声明的 VM option**，只有这两个入口带。插件命令传的是文本，executor 动作把它当作配置 id（或原样把 Services 参数传下去）——这个能力需要 **OpenIDEA 0.1.55**；`services.context` 本身 0.1.54 就有。

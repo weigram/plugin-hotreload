@@ -223,7 +223,7 @@ The editor, editor-tab, and project-tree context menus contain only **Run** and 
 
 The plugin adds its own entries next to the IDE's Run and Debug:
 
-- **Hot Reload: Run Current File** / **Debug Current File** in the editor, editor tab and project tree — starts the executor for that file's saved configuration.
+- **Hot Reload: Run Current File** / **Debug Current File** in the editor, editor tab and project tree — starts the executor for that file's saved configuration. A class that auto-detection missed needs its configuration saved first: run it once from the gutter, then **Save '<name>' Configuration** in the run configuration selector (or create an **Application** configuration in **Edit Configurations…** and pick the main class). After that it is in `.openidea/run.toml` and this entry finds it; the Services entry works either way.
 - **Hot Reload: Run** / **Hot Reload: Debug** in the **Services** context menu of a run configuration (Spring Boot, Application, JAR Application) — starts the executor for the configuration you picked.
 
 The agent is bound to the executor (`executor = "Hot Reload"`), so **the IDE's own Run and Debug carry no agent and no VM options from this plugin**: only these entries do. A plugin command passes text, which the executor action accepts as a configuration id (or as the Services argument it was given) — OpenIDEA **0.1.55** added that; `services.context` itself needs 0.1.54.

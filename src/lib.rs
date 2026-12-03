@@ -142,7 +142,7 @@ impl HotReload {
             None => {
                 self.warn(
                     "Hot Reload · 没有保存的运行配置",
-                    "这个文件没有对应的运行配置。用 Services 里的 Hot Reload: Run，或 IDE 的 More Run/Debug → Run '…' with Hot Reload。",
+                    "这个文件没有已保存的运行配置。先用 gutter 里的 Run 跑一次，再在运行配置选择器里 Save '<name>' Configuration（或 Edit Configurations 新建 Application 并选主类），之后这条命令就能认出它；也可以直接用 Services 里的 Hot Reload: Run。",
                 );
                 Ok(None)
             }
