@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hot Reload run arguments",
+  "description": "Which saved Java run configuration the Hot Reload executor starts.",
+  "type": "object",
+  "properties": {
+    "configurationId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Id of a saved Java run configuration in .openidea/run.toml, for example \"application:app:com.acme.App\"."
+    },
+    "configurationName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of a saved Java run configuration in .openidea/run.toml, for example \"App\"."
+    },
+    "filePath": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A main class's source file, absolute or relative to the project root, whose configuration was saved in .openidea/run.toml."
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Caret line in filePath. Accepted for parity with the editor entry; the configuration is chosen by the file."
+    }
+  },
+  "anyOf": [
+    { "required": ["configurationId"] },
+    { "required": ["configurationName"] },
+    { "required": ["filePath"] }
+  ],
+  "additionalProperties": false
+}

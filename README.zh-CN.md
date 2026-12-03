@@ -66,7 +66,7 @@ JVM 拒绝结构变更时，agent 会在应用控制台打印英文红色提示�
 - **保存即热更**：保存 Java 文件或 MyBatis Mapper XML 后自动触发 IDE 构建，agent 在运行中的 JVM 里重定义类或刷新 Mapper 语句；Run 和 Debug 都生效，应用不重启。
 - **JDK 8–25**：方法体和 Mapper XML 在 JDK 8 / 11 / 17 / 21 / 25 上可用，不需要额外 VM 参数。
 - **Spring 支持**：HotSwapAgent 2.0.5 负责类重定义和 Spring bean / controller / AOP 的 reprocess。
-- **Hot Reload Run / Debug 入口**：编辑器、编辑器标签、项目树，以及 Services 里运行配置的右键菜单（0.1.54+）。
+- **Hot Reload Run / Debug 入口**：编辑器、编辑器标签、项目树，以及 Services 里运行配置的右键菜单（0.1.54+）；外部 agent 还可用 `weigram_hotreload__run` / `weigram_hotreload__debug` 两个 MCP 工具。
 - **自动增强参数**：OpenIDEA 0.1.50+ 在 Application / Spring Boot / JAR Application 跑在 JBR 上时，自动带上 `-XX:+AllowEnhancedClassRedefinition`，不需要手改 VM options。
 - **MyBatis / MyBatis-Plus**：自研 XML reloader 按 namespace 清旧语句、重新解析，失败回滚；不修改 Mapper 代理链，只给 `Configuration.addMappedStatement` 注入注册调用，兼容现有 MyBatis-Plus、PageHelper、Flowable 代理。
 - **结构热更**：JBR / DCEVM + `-XX:+AllowEnhancedClassRedefinition` 下支持增删方法/字段、增加类注解、增加接口；JBR 21/25 还支持删除/替换接口。替换父类仍不支持，需要重启。
@@ -256,6 +256,17 @@ JVM，也不往项目里写文件。
 - **Hot Reload: Run** / **Hot Reload: Debug**：**Services** 里运行配置的右键菜单（Spring Boot / Application / JAR Application），启动你选中的那一条
 
 agent 绑定在 executor 上（`executor = "Hot Reload"`），所以 **IDE 自带的 Run / Debug 不带 agent，也不带插件声明的 VM option**，只有这两个入口带。插件命令传的是文本，executor 动作把它当作配置 id（或原样把 Services 参数传下去）——这个能力需要 **OpenIDEA 0.1.55**；`services.context` 本身 0.1.54 就有。
+
+### MCP 工具
+
+OpenIDEA 内置的 MCP 服务器还会列出本插件的两个工具，外部 agent 不用点菜单也能启动带 agent 的 JVM：
+
+| 工具 | 参数 | 等价入口 |
+| --- | --- | --- |
+| `weigram_hotreload__run` | `.openidea/run.toml` 里的 `configurationId` 或 `configurationName`，或已保存配置的主类源文件 `filePath`（`line` 可选） | `Hot Reload: Run Current File` / `Hot Reload: Run` |
+| `weigram_hotreload__debug` | 同上 | `Hot Reload: Debug Current File` / `Hot Reload: Debug` |
+
+两个工具都是 `destructive`：每次调用 IDE 会请用户确认，Restricted Mode 下不显示。它们走和菜单相同的 executor，JVM 会带 agent 和 `-XX:+AllowEnhancedClassRedefinition`；返回启动的配置（`started`、`configurationId`、`configurationName`、`mainClass`、`module`）。不返回 runId——executor 动作的结果没有暴露给插件——请在 Run/Debug 工具窗口里跟进进程。程序参数、VM options 和 JDK 都取自已保存的运行配置，工具不覆盖它们。没保存过配置的主类不能用这两个工具启动，先按上面的方法在 gutter 跑一次并保存配置。
 
 ### 重新构建插件之后
 

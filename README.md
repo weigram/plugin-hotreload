@@ -50,7 +50,7 @@ When the JVM refuses a structural change, the agent prints an English red warnin
 
 ## 1. Features
 
-- **Hot Reload Run / Debug entries**: editor, editor tab, project tree and the Services context menu of a run configuration (0.1.54+).
+- **Hot Reload Run / Debug entries**: editor, editor tab, project tree and the Services context menu of a run configuration (0.1.54+), plus the `weigram_hotreload__run` / `weigram_hotreload__debug` MCP tools for external agents.
 - **Method-body hot reload** on JDK 8–25, in both **Run** and **Debug** configurations.
 - **Automatic enhanced redefinition flag** on OpenIDEA 0.1.50+ when an Application / Spring Boot / JAR Application runs on JBR; no manual VM-options edit for those configurations.
 - **MyBatis / MyBatis-Plus mapper XML reload** through a custom namespace reloader. The HA MyBatis plugins are disabled so mapper XML is not parsed twice.
@@ -227,6 +227,17 @@ The plugin adds its own entries next to the IDE's Run and Debug:
 - **Hot Reload: Run** / **Hot Reload: Debug** in the **Services** context menu of a run configuration (Spring Boot, Application, JAR Application) — starts the executor for the configuration you picked.
 
 The agent is bound to the executor (`executor = "Hot Reload"`), so **the IDE's own Run and Debug carry no agent and no VM options from this plugin**: only these entries do. A plugin command passes text, which the executor action accepts as a configuration id (or as the Services argument it was given) — OpenIDEA **0.1.55** added that; `services.context` itself needs 0.1.54.
+
+### MCP tools
+
+OpenIDEA's built-in MCP server also lists the plugin's two tools, so an external agent can start the instrumented JVM without a click:
+
+| Tool | Arguments | Same as |
+| --- | --- | --- |
+| `weigram_hotreload__run` | `configurationId` or `configurationName` from `.openidea/run.toml`, or the `filePath` of a main class whose configuration was saved (`line` optional) | `Hot Reload: Run Current File` / `Hot Reload: Run` |
+| `weigram_hotreload__debug` | same | `Hot Reload: Debug Current File` / `Hot Reload: Debug` |
+
+Both are `destructive`, so OpenIDEA asks the user to confirm each call, and Restricted Mode hides them. They start the same executor as the menus, so the JVM carries the agent and `-XX:+AllowEnhancedClassRedefinition`; the result names the configuration it started (`started`, `configurationId`, `configurationName`, `mainClass`, `module`). They do not return a run id — the executor action's result is not exposed to plugins — so follow the process in the Run/Debug tool window. Program arguments, VM options and the JDK come from the saved configuration; the tools do not override them. A class whose configuration was never saved cannot be started this way; save it once from the gutter first.
 
 ### After rebuilding the plugin
 

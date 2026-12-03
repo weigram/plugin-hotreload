@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use openidea_plugin::host::Command;
 use openidea_plugin::{
     host, register_plugin, ContentTab, Context, Error, Event, EventKind, FilesChanged, Invocation,
-    LogLevel, NotificationLevel, Plugin, Project, StatusItem,
+    LogLevel, McpProvider, NotificationLevel, Plugin, Project, StatusItem,
 };
 
 const STATUS_ID: &str = "weigram.hotreload.status";
@@ -72,6 +72,32 @@ impl Plugin for HotReload {
                 }
             }
         }
+    }
+}
+
+/// The IDE's built-in MCP server exposes these as `weigram_hotreload__run` and
+/// `weigram_hotreload__debug`. They start the same executor as the menus, so
+/// the JVM carries the agent and its VM options; they do not need an editor.
+impl McpProvider for HotReload {
+    fn call(&mut self, tool: &str, arguments: &str, ctx: &Invocation) -> Result<String, Error> {
+        let debug = match tool {
+            "run" => false,
+            "debug" => true,
+            other => return Err(Error::NotFound(format!("MCP tool {other}"))),
+        };
+        let config = mcp_config(ctx, arguments)?;
+        self.run_executor(Some(&config.id), debug)?;
+        Ok(serde_json::json!({
+            "started": true,
+            "tool": tool,
+            "debug": debug,
+            "executor": "Hot Reload",
+            "configurationId": config.id,
+            "configurationName": config.name,
+            "mainClass": config.main_class,
+            "module": config.module,
+        })
+        .to_string())
     }
 }
 
@@ -534,6 +560,108 @@ fn config_id_for_file(ctx: &Invocation, path: &str) -> Result<Option<String>, Er
     }))
 }
 
+/// The saved Java configuration an MCP call names: by id, by name, or by the
+/// source file of its main class. `arguments` is the tool input JSON.
+fn mcp_config(ctx: &Invocation, arguments: &str) -> Result<RunConfig, Error> {
+    let args: serde_json::Value = serde_json::from_str(arguments)
+        .map_err(|error| Error::Invalid(format!("arguments are not JSON: {error}")))?;
+    let object = args
+        .as_object()
+        .ok_or_else(|| Error::Invalid("arguments must be a JSON object".into()))?;
+    let text = |key: &str| {
+        object
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    };
+
+    let project = ctx
+        .project()
+        .ok_or_else(|| Error::Failed("open a project first".into()))?;
+    let root = project
+        .root()
+        .map_err(|error| Error::Failed(format!("cannot read the project root: {error}")))?;
+    let run_toml = project
+        .read_file(&format!("{}/.openidea/run.toml", root.trim_end_matches(['/', '\\'])))
+        .map_err(|_| {
+            Error::Failed(
+                "no .openidea/run.toml: run the main class once and save its configuration first".into(),
+            )
+        })?;
+    let configs: Vec<RunConfig> = run_configs(&run_toml)
+        .into_iter()
+        .filter(|config| !config.main_class.is_empty())
+        .collect();
+    if configs.is_empty() {
+        return Err(Error::Failed(
+            "no Java run configuration in .openidea/run.toml: run the main class once and save its configuration first"
+                .into(),
+        ));
+    }
+    let available = || {
+        configs
+            .iter()
+            .map(|config| config.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+
+    if let Some(value) = text("configurationId").or_else(|| text("configurationName")) {
+        return configs
+            .iter()
+            .find(|config| config.id == value || config.name == value)
+            .cloned()
+            .ok_or_else(|| {
+                Error::NotFound(format!(
+                    "no Java run configuration named `{value}` (available: {})",
+                    available()
+                ))
+            });
+    }
+    if let Some(path) = text("filePath") {
+        let absolute = project_path(&root, path);
+        return configs
+            .iter()
+            .find(|config| config_matches_file(&root, config, &absolute))
+            .cloned()
+            .ok_or_else(|| {
+                Error::NotFound(format!(
+                    "no saved configuration has a main class at `{path}` (available: {})",
+                    available()
+                ))
+            });
+    }
+    Err(Error::Invalid(
+        "pass configurationId, configurationName, or the filePath of a main class".into(),
+    ))
+}
+
+/// An absolute path for `path`, which may be relative to the project root.
+fn project_path(root: &str, path: &str) -> String {
+    let path = path.replace('\\', "/");
+    let bytes = path.as_bytes();
+    let drive = bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
+    if path.starts_with('/') || drive {
+        return path;
+    }
+    let path = path.strip_prefix("./").unwrap_or(&path);
+    format!("{}/{}", root.replace('\\', "/").trim_end_matches('/'), path)
+}
+
+fn config_matches_file(root: &str, config: &RunConfig, path: &str) -> bool {
+    let Some(relative) = config.source_path() else {
+        return false;
+    };
+    let relative = relative.replace('\\', "/");
+    let candidate = format!(
+        "{}/{}",
+        root.replace('\\', "/").trim_end_matches('/'),
+        relative
+    );
+    path.replace('\\', "/") == candidate || path.ends_with(&format!("/{relative}"))
+}
+
 
 /// Parses the `[[configurations]]` tables of `.openidea/run.toml`, keeping
 /// the ones that name a main class.
@@ -745,7 +873,7 @@ fn parse_major(raw: &str) -> Option<u32> {
     (1..=99).contains(&major).then_some(major)
 }
 
-register_plugin!(HotReload);
+register_plugin!(HotReload, mcp);
 
 #[cfg(test)]
 mod tests {
@@ -1026,6 +1154,75 @@ command = \"sh\"
             calls.borrow().as_slice(),
             &[Some("application:app:com.acme.App".to_string())]
         );
+    }
+
+    #[test]
+    fn mcp_run_starts_the_executor_for_a_named_configuration() {
+        let host = launch_host();
+        let calls = Rc::new(RefCell::new(Vec::<Option<String>>::new()));
+        let recorded = calls.clone();
+        host.on_command("pluginExecutor.weigram.hotreload.run", move |arg| {
+            recorded.borrow_mut().push(arg.map(str::to_owned));
+            Ok(None)
+        });
+
+        let mut plugin = HotReload::default();
+        plugin.activate(&context()).unwrap();
+        let result = plugin
+            .call("run", r#"{"configurationName":"App"}"#, &host.invocation())
+            .unwrap();
+
+        assert_eq!(calls.borrow().as_slice(), &[Some("application:app:com.acme.App".to_string())]);
+        let value: serde_json::Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(value["started"], true);
+        assert_eq!(value["configurationId"], "application:app:com.acme.App");
+        assert_eq!(value["configurationName"], "App");
+        assert_eq!(value["mainClass"], "com.acme.App");
+        assert!(value.get("runId").is_none());
+    }
+
+    #[test]
+    fn mcp_debug_resolves_a_relative_file_path() {
+        let host = launch_host();
+        let calls = Rc::new(RefCell::new(Vec::<Option<String>>::new()));
+        let recorded = calls.clone();
+        host.on_command("pluginExecutor.weigram.hotreload.debug", move |arg| {
+            recorded.borrow_mut().push(arg.map(str::to_owned));
+            Ok(None)
+        });
+
+        let mut plugin = HotReload::default();
+        plugin.activate(&context()).unwrap();
+        let result = plugin
+            .call(
+                "debug",
+                r#"{"filePath":"app/src/main/java/com/acme/App.java","line":12}"#,
+                &host.invocation(),
+            )
+            .unwrap();
+
+        assert_eq!(calls.borrow().as_slice(), &[Some("application:app:com.acme.App".to_string())]);
+        let value: serde_json::Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(value["debug"], true);
+        assert_eq!(value["configurationId"], "application:app:com.acme.App");
+    }
+
+    #[test]
+    fn mcp_rejects_unknown_configurations_and_missing_targets() {
+        let host = launch_host();
+        let mut plugin = HotReload::default();
+        plugin.activate(&context()).unwrap();
+
+        let unknown = plugin
+            .call("run", r#"{"configurationName":"Nope"}"#, &host.invocation())
+            .unwrap_err();
+        assert!(matches!(unknown, Error::NotFound(_)), "{unknown}");
+
+        let missing = plugin.call("run", "{}", &host.invocation()).unwrap_err();
+        assert!(matches!(missing, Error::Invalid(_)), "{missing}");
+
+        let bad_tool = plugin.call("compile", "{}", &host.invocation()).unwrap_err();
+        assert!(matches!(bad_tool, Error::NotFound(_)), "{bad_tool}");
     }
 
     #[test]
