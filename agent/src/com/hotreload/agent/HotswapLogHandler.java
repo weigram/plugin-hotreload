@@ -6,10 +6,24 @@ import org.hotswap.agent.logging.AgentLoggerHandler;
 /** Turns HA's structural-redefinition failures into one red English warning. */
 public final class HotswapLogHandler extends AgentLoggerHandler {
 
+    /** HA's per-poll chatter: "no change, ignore reloading '<bean factory>'". */
+    private static boolean isNoise(AgentLogger.Level level, String message) {
+        if (level != AgentLogger.Level.INFO
+                && level != AgentLogger.Level.DEBUG
+                && level != AgentLogger.Level.TRACE) {
+            return false;
+        }
+        String text = message == null ? "" : message.toLowerCase(java.util.Locale.ROOT);
+        return text.contains("no change, ignore reloading");
+    }
+
     @Override
     @SuppressWarnings("rawtypes")
     public void print(Class source, AgentLogger.Level level, String message,
                       Throwable throwable, Object... arguments) {
+        if (isNoise(level, message)) {
+            return;
+        }
         super.print(source, level, message, throwable, arguments);
         if (level == AgentLogger.Level.ERROR
                 && UnsupportedWarning.isUnsupported(message, throwable, arguments)) {
