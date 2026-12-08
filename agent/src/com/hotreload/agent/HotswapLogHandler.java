@@ -6,7 +6,11 @@ import org.hotswap.agent.logging.AgentLoggerHandler;
 /** Turns HA's structural-redefinition failures into one red English warning. */
 public final class HotswapLogHandler extends AgentLoggerHandler {
 
-    /** HA's per-poll chatter: "no change, ignore reloading '<bean factory>'". */
+    /**
+     * HA chatter that repeats on every poll or every Spring context:
+     * "no change, ignore reloading '<bean factory>'" and
+     * "Spring plugin initialized - Spring core version '…'".
+     */
     private static boolean isNoise(AgentLogger.Level level, String message) {
         if (level != AgentLogger.Level.INFO
                 && level != AgentLogger.Level.DEBUG
@@ -14,7 +18,8 @@ public final class HotswapLogHandler extends AgentLoggerHandler {
             return false;
         }
         String text = message == null ? "" : message.toLowerCase(java.util.Locale.ROOT);
-        return text.contains("no change, ignore reloading");
+        return text.contains("no change, ignore reloading")
+                || text.contains("spring plugin initialized");
     }
 
     @Override
