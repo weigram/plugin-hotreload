@@ -40,7 +40,7 @@ final class Agent {
             + ",disablePlugin=MyBatis"
             + ",disablePlugin=MyBatisPlus"
             + ",disablePlugin=WatchResources"
-            + ",LOGGER=info";
+            + ",LOGGER=warning";
 
     private Agent() {
     }
@@ -105,6 +105,7 @@ final class Agent {
             installHotswapLogger();
             premain.invoke(null, HOTSWAP_AGENT_ARGS, instrumentation);
             installHotswapLogger();
+            quietHotswapInfo();
             return true;
         } catch (InvocationTargetException failure) {
             Log.warn("HotSwapAgent premain failed: " + failure.getCause());
@@ -112,6 +113,21 @@ final class Agent {
         } catch (Throwable failure) {
             Log.warn("HotSwapAgent is not available: " + failure);
             return false;
+        }
+    }
+
+    /** HA keeps INFO for its own chatter; the IDE console only needs warnings and reloads. */
+    private static void quietHotswapInfo() {
+        try {
+            ClassLoader loader = Agent.class.getClassLoader();
+            Class<?> logger = Class.forName("org.hotswap.agent.logging.AgentLogger", true, loader);
+            Class<?> levelType = Class.forName("org.hotswap.agent.logging.AgentLogger$Level", true, loader);
+            @SuppressWarnings({"unchecked", "rawtypes"})
+            Object warning = Enum.valueOf((Class) levelType, "WARNING");
+            logger.getMethod("setLevel", levelType).invoke(null, warning);
+            Log.debug("HotSwapAgent root log level set to WARNING");
+        } catch (Throwable unavailable) {
+            Log.debug("cannot set the HotSwapAgent log level: " + unavailable);
         }
     }
 
@@ -138,7 +154,7 @@ final class Agent {
         } catch (Throwable ignored) {
             // fall through
         }
-        return "1.4.3";
+        return "1.4.4";
     }
 
     private static boolean isJetBrainsRuntime() {
