@@ -389,7 +389,42 @@ OpenIDEA 0.1.48 was tested with the linked plugin, a JBR 17 run configuration, a
 
 The Run console command contained `-javaagent:.../hotreload-agent.jar`, confirming `javaAgents` injection. Method-body changes, adding methods/fields/annotations, and adding an interface worked through IDE auto-build. Removing/replacing interfaces and replacing a superclass failed with `attempted to change superclass or interfaces`; after a failed hierarchy change, the application must be restarted before further structural changes are reliable.
 
-## 5. Build and License
+## 5. TODO / known gaps
+
+Grouped by what can move them forward. Checked items are dropped from here once fixed.
+
+### Needs upstream (issues filed)
+
+- [ ] **Framework refresh inside a Debug session** — `java-debug` redefines classes and keeps breakpoints, but a plugin is not told, so a new `@Service`/`@Component` is never registered and a breakpoint in it never hits. Today it is either breakpoints or Spring refresh. [#9193](https://github.com/l0ng-ai/openidea/issues/9193)
+- [ ] **`notLoaded` classes are ignored by the IDE** — `java-debug` returns the new classes it could not redefine, `src/features/debugger/hotswap.ts` only reads `changedClasses`; a breakpoint in a brand-new class can stay unverified. Same issue.
+- [ ] **Services menu duplication** — the IDE's own `Run '…' with Hot Reload` entries and this plugin's `Hot Reload: Run/Debug` entries both appear; no API to hide either.
+- [ ] **No agent on Maven/Gradle goal, JUnit, Tomcat, remote/container run targets** — `[[contributes.javaAgents]]` only covers Application / Spring Boot / JAR Application on a local machine.
+
+### JVM limits (cannot be fixed here)
+
+- [ ] **Replace superclass** — every JVM refuses it; restart. Reported as a restart-only limitation.
+- [ ] **Remove / replace interface** — works only on JBR 21/25; JBR 11/17 and DCEVM refuse the hierarchy change.
+- [ ] **Obsolete frames** — methods already on the stack keep running the old bytecode; a long request does not see the change. Only a restart resets it.
+- [ ] **Static initializers do not run again** after a reload.
+
+### Plugin-side work
+
+- [ ] **Warn when a reload only affects future calls** — detect that the reloaded class has frames on the stack and print one line, so "why is my old value still there" is explained.
+- [ ] **Stable agent jar across patch releases** — the `java.agent` approval pins the jar's SHA-256 and every rebuild (even a docs-only release) invalidates it. Decouple the agent version from the plugin version so only real agent changes need a new approval.
+- [ ] **`@ConfigurationProperties` / `@Value` rebinding** after a reload is not verified; add a fixture and either support it or document it as restart-only.
+- [ ] **Mapper XML in dependency JARs** cannot be reloaded (only `target/classes` is watched); report it instead of silently doing nothing when the changed XML is not on the classpath.
+- [ ] **Detected run configurations** — the editor `Hot Reload: Run Current File` needs the configuration saved to `.openidea/run.toml`; also read `.run/*.run.xml` and `.idea/runConfigurations` so a gutter-created configuration works without saving.
+- [ ] **Show what was reloaded** — the HA `RELOAD … Reloading classes [...]` lines are the only record; expose the last reload's class list in `Hot Reload: Diagnose`.
+- [ ] **Run target detection** — when a configuration runs on SSH/container, say in Diagnose that the agent is not injected, instead of letting the user wonder why nothing reloads.
+- [ ] **Spring XML (`applicationContext.xml`)** is deliberately not hot-reloaded (HA's resource listener is off so mapper XML is not parsed as bean definitions); keep it documented as restart-only.
+
+### Test coverage to add
+
+- [ ] `test/springboot-hotswap.sh` in `test/jdk-matrix.sh` for JDK 17+ (Spring Boot 3 needs 17).
+- [ ] An end-to-end debug test: breakpoint + reload, asserting the breakpoint still hits (needs driving the IDE, not just the agent).
+- [ ] A combined Spring Boot + MyBatis-Plus fixture (bean refresh and mapper XML reload in one app).
+
+## 6. Build and License
 
 ```bash
 ./build.sh

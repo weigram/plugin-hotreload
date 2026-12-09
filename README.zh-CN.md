@@ -524,6 +524,41 @@ Run 控制台中的实际命令行包含：
 
 IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置；该文件不提交。
 
+## 待办 / 已知缺陷
+
+按“谁能推动”分组；修好一项就从这里删掉。
+
+### 需要上游（已提 issue）
+
+- [ ] **Debug 会话里的框架刷新**：`java-debug` 重定义类并且保住断点，但不会通知插件，所以新增的 `@Service` / `@Component` 不会被注册，里面的断点也不会命中。现在只能二选一。见 [#9193](https://github.com/l0ng-ai/openidea/issues/9193)
+- [ ] **IDE 忽略 `notLoaded`**：`java-debug` 会返回没能重定义的新类，但 `src/features/debugger/hotswap.ts` 只读 `changedClasses`；全新类里的断点可能一直是未校验状态。同一个 issue。
+- [ ] **Services 菜单重复**：IDE 自己生成的 `Run '…' with Hot Reload` 和本插件的 `Hot Reload: Run/Debug` 会同时出现，没有 API 能隐藏其中一套。
+- [ ] **Maven/Gradle goal、JUnit、Tomcat、远程/容器运行目标没有 agent**：`[[contributes.javaAgents]]` 只覆盖本机的 Application / Spring Boot / JAR Application。
+
+### JVM 限制（插件改不了）
+
+- [ ] **替换父类**：所有 JVM 都拒绝，只能重启。
+- [ ] **删除 / 替换接口**：只有 JBR 21/25 支持，JBR 11/17 和 DCEVM 会因层次变更失败。
+- [ ] **旧栈帧**：已经在栈上的方法继续跑旧字节码，一个长请求看不到改动，只有重启能清掉。
+- [ ] **静态初始化块不会重跑**。
+
+### 插件侧待办
+
+- [ ] **提示“只对新调用生效”**：检测被重定义的类是否还有栈帧，打印一行说明，避免“为什么还是旧值”的困惑。
+- [ ] **agent jar 跨补丁版本保持稳定**：`java.agent` 批准绑定 jar 的 SHA-256，任何一次重建（哪怕只改文档）都会让它失效。把 agent 版本和插件版本解耦，只有真改 agent 才需要重新批准。
+- [ ] **`@ConfigurationProperties` / `@Value` 重新绑定**未验证；加夹具，要么支持，要么明确写成只能重启。
+- [ ] **依赖 JAR 里的 Mapper XML** 不能热更（只监听 `target/classes`）；改动不在 classpath 上时要给出提示而不是静默无效果。
+- [ ] **自动识别的运行配置**：编辑器入口要求配置已保存到 `.openidea/run.toml`；再支持 `.run/*.run.xml`、`.idea/runConfigurations`，让 gutter 创建的配置不保存也能用。
+- [ ] **展示这次重载了什么**：目前只有 HA 的 `RELOAD … Reloading classes [...]` 行，把最近一次的类列表放进 `Hot Reload: Diagnose`。
+- [ ] **运行目标检测**：配置跑在 SSH/容器上时，在 Diagnose 里说明 agent 不会注入，而不是让用户猜为什么没热更。
+- [ ] **Spring XML（`applicationContext.xml`）** 故意不热更（关闭 HA 资源监听，避免 mapper XML 被当 bean 定义解析），保持“只能重启”的说明。
+
+### 待补测试
+
+- [ ] 把 `test/springboot-hotswap.sh` 接进 `test/jdk-matrix.sh`（JDK 17+，Spring Boot 3 需要 17）。
+- [ ] 端到端调试测试：断点 + 热更，断言断点仍能命中（需要驱动 IDE，不只是 agent）。
+- [ ] Spring Boot + MyBatis-Plus 合体夹具（bean 刷新和 mapper XML 刷新在同一个应用里）。
+
 ## 开发
 
 ```bash
