@@ -270,15 +270,11 @@ OpenIDEA 内置的 MCP 服务器还会列出本插件的两个工具，外部 ag
 
 ### 调试与断点
 
-JVM 在类被重定义时会丢掉这个类的 JDI 断点，而 IDE 的调试器不知道是外部 agent 改的类，所以刚热更过的类里断点会不生效。把断点取消再勾选一次（或删掉重加）就能对新字节码生效；OpenIDEA 自带的 **Reload Changed Classes** 没这个问题，因为它是 java-debug 适配器自己重定义的类。
+Debug 会话进行中时，agent 把**类的重定义交给 IDE 的调试器**：由 `java-debug` 自己重定义类，这样被重载类的断点仍然有效。把 **Settings › Debugger › HotSwap › Reload classes after compilation** 设成 **Always**（默认是 *Ask*），或者手动执行 **Reload Changed Classes**；触发它的是插件在保存时做的构建。Mapper XML 仍由本插件热更。
 
-想直接保住断点，用 Debug 启动时加：
+想在调试时改回由 agent 重定义类，启动加 `-Dhotreload.reloadInDebug=true`（或 `HOTRELOAD_RELOAD_IN_DEBUG=1`）：类会照常热更，但被重载类的断点需要取消再勾选一次。**新增 `@Service`** 必须用这个模式：调试时只由调试器重定义类，HotSwapAgent 的 Spring 插件是暂停的，新 bean 不会被注册，断点也就不会命中。
 
-```text
--Dhotreload.pauseInDebug=true
-```
-
-（也可以设环境变量 `HOTRELOAD_PAUSE_IN_DEBUG=1`）。这样本次调试期间 agent 不重定义类，断点保持有效，Mapper XML 仍然会刷新；控制台会说明当前是哪种模式。
+`test/springboot-hotswap.sh` 实测（Run 模式）：新增 `@Service` 会出现在 bean 定义里；`Greeter` 改为 `new` 一个新类后能加载并返回新值，单进程。Debug 模式下同样的改动默认不生效（`state=v1`），加 `-Dhotreload.reloadInDebug=true` 才生效（`state=extra`）。
 
 ### 重新构建插件之后
 
@@ -453,6 +449,7 @@ agent 启动时会打印 `watching N class directories`。如果没有这一行�
 | `test/e2e.sh` | 普通 MyBatis 的 Mapper XML 刷新 + 方法体重定义 | JDK 8+ |
 | `test/multimodule.sh` | A→B Maven 多模块：两个输出目录都被监听；只重编译 B 时 A 看到 B 的新方法体；随后 A 自身也能重定义；进程不重启 | JDK 8+、Maven |
 | `test/mybatis-plus-xml.sh` | MyBatis-Plus 注入的 `selectList` 在 resultMap-only XML 刷新后仍存在；XML 语句随后从 `XML1` 刷到 `XML2` | JDK 8+、Maven |
+| `test/springboot-hotswap.sh` | Spring Boot：新增 `@Service` 会被注册；已有类改为 `new` 一个新类后能加载并使用；单进程 | JDK 17+、Maven |
 | `test/structure.sh` | 结构变更矩阵，每个 case 独立 JVM | JBR；脚本自动加 `-XX:+AllowEnhancedClassRedefinition` |
 | `test/reloader-regression.sh` | Mapper XML 延迟解析错误回滚、按 `Configuration` 定向刷新、保留注入的 BaseMapper 语句 | JDK 8+ |
 | `test/capability.sh` | 按操作类型逐个探测，每个 case 新 JVM | JDK、JBR 或 DCEVM |

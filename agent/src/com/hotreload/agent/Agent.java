@@ -118,25 +118,34 @@ final class Agent {
 
     /**
      * Debugging: the JVM drops the JDI breakpoints of a class when it is
-     * redefined, and an outside agent cannot re-install them (the IDE's
-     * debugger owns those requests). `-Dhotreload.pauseInDebug=true` keeps the
-     * breakpoints by not redefining classes while a JDWP agent is attached.
+     * redefined, and an outside agent cannot re-install them. So while a JDWP
+     * agent is attached the class reloading is left to the IDE's own debugger
+     * (java-debug: "Reload classes after compilation" or "Reload Changed
+     * Classes"), which keeps the breakpoints, and only Mapper XML reloads here.
+     * `-Dhotreload.reloadInDebug=true` hands class reloading back to this agent.
      */
     private static String hotswapAgentArgs() {
-        if (pauseInDebug() && isDebugging()) {
-            Log.info("调试中且 hotreload.pauseInDebug=true：本次不重定义类（断点保持有效），Mapper XML 仍会刷新");
-            return HOTSWAP_AGENT_ARGS.replace("autoHotswap=true", "autoHotswap=false");
+        if (!isDebugging()) {
+            return HOTSWAP_AGENT_ARGS;
         }
-        if (isDebugging()) {
-            Log.info("调试中：类重定义会让该类的断点失效，取消再勾选一次断点即可恢复；"
-                    + "也可以加 -Dhotreload.pauseInDebug=true 在调试时不重定义类");
+        if (reloadInDebug()) {
+            Log.info("调试中且 hotreload.reloadInDebug=true：由 agent 重定义类；"
+                    + "该类的断点会失效，需要在 IDE 里取消再勾选一次断点");
+            return HOTSWAP_AGENT_ARGS;
         }
-        return HOTSWAP_AGENT_ARGS;
+        Log.info("调试中：类重定义交给 IDE 的 Java 调试器（Settings › Debugger › HotSwap › "
+                + "Reload classes after compilation = Always，或手动 Reload Changed Classes），断点保持有效；"
+                + "Mapper XML 仍由本插件热更。要改回 agent 重定义，加 -Dhotreload.reloadInDebug=true");
+        // The packaged hotswap-agent.properties also sets autoHotswap=true, so
+        // disabling the Hotswapper plugin is what actually stops HA from
+        // redefining classes on a file change.
+        return HOTSWAP_AGENT_ARGS.replace("autoHotswap=true", "autoHotswap=false")
+                + ",disablePlugin=Hotswapper";
     }
 
-    private static boolean pauseInDebug() {
-        return Boolean.parseBoolean(System.getProperty("hotreload.pauseInDebug", "false"))
-                || Boolean.parseBoolean(System.getenv("HOTRELOAD_PAUSE_IN_DEBUG"));
+    private static boolean reloadInDebug() {
+        return Boolean.parseBoolean(System.getProperty("hotreload.reloadInDebug", "false"))
+                || Boolean.parseBoolean(System.getenv("HOTRELOAD_RELOAD_IN_DEBUG"));
     }
 
     private static boolean isDebugging() {
@@ -192,7 +201,7 @@ final class Agent {
         } catch (Throwable ignored) {
             // fall through
         }
-        return "1.4.5";
+        return "1.4.6";
     }
 
     private static boolean isJetBrainsRuntime() {

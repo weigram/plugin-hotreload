@@ -241,15 +241,11 @@ Both are `destructive`, so OpenIDEA asks the user to confirm each call, and Rest
 
 ### Debugging and breakpoints
 
-The JVM drops the JDI breakpoints of a class when it is redefined, and the IDE's debugger does not know about a redefinition made by an outside agent — so a breakpoint in a class you just hot-reloaded stops hitting. Toggle it off and on again (or remove and add it) and it works against the new bytecode; OpenIDEA's own **Reload Changed Classes** does not have this problem because the java-debug adapter redefines the class itself.
+While a Java debug session is running, the agent leaves **class** redefinition to the IDE's debugger: `java-debug` redefines the classes itself, which keeps the breakpoints of the reloaded class alive. Enable **Settings › Debugger › HotSwap › Reload classes after compilation = Always** (the default is *Ask*), or run **Reload Changed Classes** yourself; the plugin's build on save is what triggers it. Mapper XML still reloads through this plugin.
 
-To keep breakpoints valid instead, start Debug with:
+To hand class redefinition back to the agent during debugging, start with `-Dhotreload.reloadInDebug=true` (or `HOTRELOAD_RELOAD_IN_DEBUG=1`): classes reload even in Debug, but a reloaded class's breakpoints must be toggled off and on again. A **new `@Service`** needs this mode: with the debugger redefining classes only, HotSwapAgent's Spring plugin is paused, so a new bean is never registered and a breakpoint in it never hits.
 
-```text
--Dhotreload.pauseInDebug=true
-```
-
-(the environment variable `HOTRELOAD_PAUSE_IN_DEBUG=1` works too). The agent then leaves classes alone for that run — no class redefinition, so breakpoints survive — while Mapper XML still reloads. The console says which mode is active.
+Measured with `test/springboot-hotswap.sh` (Run mode): a new `@Service` appears in the bean definitions, and a class that `Greeter` starts to `new` is loaded and returns its value — one process. In Debug mode the same change is not applied by default (`state=v1`) and is applied with `-Dhotreload.reloadInDebug=true` (`state=extra`).
 
 ### After rebuilding the plugin
 
@@ -352,6 +348,7 @@ DCEVM 8u282 and 11.0.15+1 are macOS x86_64 builds; they were run on Apple Silico
 | `test/e2e.sh` | Plain MyBatis mapper XML reload and method-body redefinition | JDK 8+ |
 | `test/multimodule.sh` | A→B Maven reactor: both output directories watched; recompiling B alone updates A, then A itself is redefined; one process | JDK 8+, Maven |
 | `test/mybatis-plus-xml.sh` | MyBatis-Plus `selectList` survives a resultMap-only XML reload; the XML statement then reloads `XML1` → `XML2` | JDK 8+, Maven |
+| `test/springboot-hotswap.sh` | Spring Boot: a new `@Service` is registered, a class that an existing class starts to `new` is loaded and used, one process | JDK 17+, Maven |
 | `test/structure.sh` | Structural-change matrix in isolated JVMs | JBR; the script adds `-XX:+AllowEnhancedClassRedefinition` |
 | `test/reloader-regression.sh` | Deferred mapper XML error rollback, per-`Configuration` targeting, injected BaseMapper statement preservation | JDK 8+ |
 | `test/capability.sh` | Per-operation probe, one fresh JVM per case | JDK, JBR, or DCEVM |
