@@ -268,6 +268,18 @@ OpenIDEA 内置的 MCP 服务器还会列出本插件的两个工具，外部 ag
 
 两个工具都是 `destructive`：每次调用 IDE 会请用户确认，Restricted Mode 下不显示。它们走和菜单相同的 executor，JVM 会带 agent 和 `-XX:+AllowEnhancedClassRedefinition`；返回启动的配置（`started`、`configurationId`、`configurationName`、`mainClass`、`module`）。不返回 runId——executor 动作的结果没有暴露给插件——请在 Run/Debug 工具窗口里跟进进程。程序参数、VM options 和 JDK 都取自已保存的运行配置，工具不覆盖它们。没保存过配置的主类不能用这两个工具启动，先按上面的方法在 gutter 跑一次并保存配置。
 
+### 调试与断点
+
+JVM 在类被重定义时会丢掉这个类的 JDI 断点，而 IDE 的调试器不知道是外部 agent 改的类，所以刚热更过的类里断点会不生效。把断点取消再勾选一次（或删掉重加）就能对新字节码生效；OpenIDEA 自带的 **Reload Changed Classes** 没这个问题，因为它是 java-debug 适配器自己重定义的类。
+
+想直接保住断点，用 Debug 启动时加：
+
+```text
+-Dhotreload.pauseInDebug=true
+```
+
+（也可以设环境变量 `HOTRELOAD_PAUSE_IN_DEBUG=1`）。这样本次调试期间 agent 不重定义类，断点保持有效，Mapper XML 仍然会刷新；控制台会说明当前是哪种模式。
+
 ### 重新构建插件之后
 
 IDE 会把批准的 `java.agent` 绑定到 agent jar 的 SHA-256。换一个 `javac` 重新构建会改变这个哈希（实测：JBR 17 的 javac 和 JBR 25 的 javac 编同一份源码得到不同的 jar），之后 IDE 就不会再往任何启动里加 agent——包括它自带的 Run/Debug——控制台会提示 `The Java agent of plugin … was not applied`。在 **Settings › Plugins › Hot Reload** 里重新批准 `java.agent`，再重启应用即可。`build.sh` 在打包前会打印 jar 的 SHA-256，方便对比两次构建。

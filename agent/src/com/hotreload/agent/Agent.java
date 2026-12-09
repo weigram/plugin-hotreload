@@ -103,7 +103,7 @@ final class Agent {
             Class<?> agent = Class.forName("org.hotswap.agent.HotswapAgent", true, loader);
             Method premain = agent.getMethod("premain", String.class, Instrumentation.class);
             installHotswapLogger();
-            premain.invoke(null, HOTSWAP_AGENT_ARGS, instrumentation);
+            premain.invoke(null, hotswapAgentArgs(), instrumentation);
             installHotswapLogger();
             quietHotswapInfo();
             return true;
@@ -114,6 +114,44 @@ final class Agent {
             Log.warn("HotSwapAgent is not available: " + failure);
             return false;
         }
+    }
+
+    /**
+     * Debugging: the JVM drops the JDI breakpoints of a class when it is
+     * redefined, and an outside agent cannot re-install them (the IDE's
+     * debugger owns those requests). `-Dhotreload.pauseInDebug=true` keeps the
+     * breakpoints by not redefining classes while a JDWP agent is attached.
+     */
+    private static String hotswapAgentArgs() {
+        if (pauseInDebug() && isDebugging()) {
+            Log.info("调试中且 hotreload.pauseInDebug=true：本次不重定义类（断点保持有效），Mapper XML 仍会刷新");
+            return HOTSWAP_AGENT_ARGS.replace("autoHotswap=true", "autoHotswap=false");
+        }
+        if (isDebugging()) {
+            Log.info("调试中：类重定义会让该类的断点失效，取消再勾选一次断点即可恢复；"
+                    + "也可以加 -Dhotreload.pauseInDebug=true 在调试时不重定义类");
+        }
+        return HOTSWAP_AGENT_ARGS;
+    }
+
+    private static boolean pauseInDebug() {
+        return Boolean.parseBoolean(System.getProperty("hotreload.pauseInDebug", "false"))
+                || Boolean.parseBoolean(System.getenv("HOTRELOAD_PAUSE_IN_DEBUG"));
+    }
+
+    private static boolean isDebugging() {
+        try {
+            for (String argument : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
+                String lower = argument.toLowerCase(java.util.Locale.ROOT);
+                if (lower.startsWith("-agentlib:jdwp") || lower.startsWith("-xrunjdwp")
+                        || lower.contains("jdwp=")) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            // no runtime bean: assume not debugging
+        }
+        return false;
     }
 
     /** HA keeps INFO for its own chatter; the IDE console only needs warnings and reloads. */
@@ -154,7 +192,7 @@ final class Agent {
         } catch (Throwable ignored) {
             // fall through
         }
-        return "1.4.4";
+        return "1.4.5";
     }
 
     private static boolean isJetBrainsRuntime() {

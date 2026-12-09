@@ -239,6 +239,18 @@ OpenIDEA's built-in MCP server also lists the plugin's two tools, so an external
 
 Both are `destructive`, so OpenIDEA asks the user to confirm each call, and Restricted Mode hides them. They start the same executor as the menus, so the JVM carries the agent and `-XX:+AllowEnhancedClassRedefinition`; the result names the configuration it started (`started`, `configurationId`, `configurationName`, `mainClass`, `module`). They do not return a run id — the executor action's result is not exposed to plugins — so follow the process in the Run/Debug tool window. Program arguments, VM options and the JDK come from the saved configuration; the tools do not override them. A class whose configuration was never saved cannot be started this way; save it once from the gutter first.
 
+### Debugging and breakpoints
+
+The JVM drops the JDI breakpoints of a class when it is redefined, and the IDE's debugger does not know about a redefinition made by an outside agent — so a breakpoint in a class you just hot-reloaded stops hitting. Toggle it off and on again (or remove and add it) and it works against the new bytecode; OpenIDEA's own **Reload Changed Classes** does not have this problem because the java-debug adapter redefines the class itself.
+
+To keep breakpoints valid instead, start Debug with:
+
+```text
+-Dhotreload.pauseInDebug=true
+```
+
+(the environment variable `HOTRELOAD_PAUSE_IN_DEBUG=1` works too). The agent then leaves classes alone for that run — no class redefinition, so breakpoints survive — while Mapper XML still reloads. The console says which mode is active.
+
 ### After rebuilding the plugin
 
 The IDE pins an approved `java.agent` to the agent jar's SHA-256. Rebuilding with another `javac` changes that hash (measured: JBR 17's javac and JBR 25's javac produce different jars from the same sources), so the IDE then leaves the agent out of every launch — its own Run/Debug included — with `The Java agent of plugin … was not applied` in the console. Approve `java.agent` again in **Settings › Plugins › Hot Reload**, then restart the application. `build.sh` prints the jar's SHA-256 before packaging so two builds can be compared.
