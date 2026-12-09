@@ -8,7 +8,7 @@ The class-redefinition and Spring engine is [HotSwapAgent 2.0.5](https://github.
 
 Plugin ID: `weigram.hotreload`
 
-Requires **OpenIDEA 0.1.55** (Plugin API 1.18) for the Hot Reload entries; the rest works from 0.1.50.
+Requires **OpenIDEA 0.1.59** (Plugin API 1.22).
 
 ## Recommended JDK: JBR or DCEVM
 
@@ -249,6 +249,8 @@ Measured with `test/springboot-hotswap.sh` (Run mode): a new `@Service` appears 
 
 ### After rebuilding the plugin
 
+The agent jar's `Implementation-Version` comes from `agent/VERSION`, not from the plugin version, so a plugin-only release keeps the same jar bytes and the `java.agent` approval stays valid; bump `agent/VERSION` only when the agent code changes.
+
 The IDE pins an approved `java.agent` to the agent jar's SHA-256. Rebuilding with another `javac` changes that hash (measured: JBR 17's javac and JBR 25's javac produce different jars from the same sources), so the IDE then leaves the agent out of every launch — its own Run/Debug included — with `The Java agent of plugin … was not applied` in the console. Approve `java.agent` again in **Settings › Plugins › Hot Reload**, then restart the application. `build.sh` prints the jar's SHA-256 before packaging so two builds can be compared.
 
 ### Notes
@@ -410,9 +412,7 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 ### Plugin-side work
 
 - [ ] **Warn when a reload only affects future calls** — detect that the reloaded class has frames on the stack and print one line, so "why is my old value still there" is explained.
-- [ ] **Stable agent jar across patch releases** — the `java.agent` approval pins the jar's SHA-256 and every rebuild (even a docs-only release) invalidates it. Decouple the agent version from the plugin version so only real agent changes need a new approval.
 - [ ] **`@ConfigurationProperties` / `@Value` rebinding** after a reload is not verified; add a fixture and either support it or document it as restart-only.
-- [ ] **Mapper XML in dependency JARs** cannot be reloaded (only `target/classes` is watched); report it instead of silently doing nothing when the changed XML is not on the classpath.
 - [ ] **Detected run configurations** — the editor `Hot Reload: Run Current File` needs the configuration saved to `.openidea/run.toml`; also read `.run/*.run.xml` and `.idea/runConfigurations` so a gutter-created configuration works without saving.
 - [ ] **Show what was reloaded** — the HA `RELOAD … Reloading classes [...]` lines are the only record; expose the last reload's class list in `Hot Reload: Diagnose`.
 - [ ] **Run target detection** — when a configuration runs on SSH/container, say in Diagnose that the agent is not injected, instead of letting the user wonder why nothing reloads.

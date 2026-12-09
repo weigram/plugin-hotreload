@@ -31,6 +31,8 @@ struct HotReload {
     capabilities: Vec<String>,
     last_build_ms: u64,
     warned_missing_permission: bool,
+    /// One note per session when a mapper XML was not built into an output directory.
+    warned_xml_output: bool,
 }
 
 impl Plugin for HotReload {
@@ -134,6 +136,9 @@ impl HotReload {
         let Some(target) = java.or(other) else {
             return Ok(());
         };
+        if target.to_ascii_lowercase().ends_with(".xml") {
+            self.warn_if_xml_not_built(ctx, &target);
+        }
 
         let debounce = host::setting_number("debounceMs")
             .unwrap_or(1200.0)
@@ -145,6 +150,39 @@ impl HotReload {
         self.last_build_ms = now;
 
         self.trigger_build(&target, ctx, true)
+    }
+
+    /// A mapper XML only hot-reloads when the IDE copies it into the module's
+    /// output directory and that directory is on the running application's
+    /// classpath (a dependency jar's XML never is). Say so once instead of
+    /// letting the save look like a no-op.
+    fn warn_if_xml_not_built(&mut self, ctx: &Invocation, path: &str) {
+        if self.warned_xml_output {
+            return;
+        }
+        let normalized = path.replace('\\', "/");
+        let Some((module, relative)) = normalized.split_once("/src/main/resources/") else {
+            return;
+        };
+        let Some(project) = ctx.project() else {
+            return;
+        };
+        let candidates = [
+            format!("{module}/target/classes/{relative}"),
+            format!("{module}/build/resources/main/{relative}"),
+        ];
+        if candidates.iter().any(|candidate| project.exists(candidate).unwrap_or(false)) {
+            return;
+        }
+        self.warned_xml_output = true;
+        self.warn(
+            "Hot Reload · Mapper XML 未构建到输出目录",
+            &format!(
+                "{relative} 不在 {} 的输出目录里（target/classes 或 build/resources/main）。\
+                 模块没构建、或它不在运行中应用的 classpath 上时，Mapper XML 不会热更。",
+                module
+            ),
+        );
     }
 
     /// Right-click Run/Debug with Hot Reload in the editor or project tree:
@@ -398,6 +436,15 @@ impl HotReload {
                     "- 自动添加：{bare}/{java_configs} 个配置的 command 是裸命令（如 `java`）。IDE 0.1.53+ 会按 PATH / JAVA_HOME 解析出实际 java，JBR 上照常加该参数；0.1.51 及更早不解析（Run 控制台会提示 `JVM options of plugin … were not added`），那种情况把 command 改成 JBR 绝对路径（`…/jbr-17.0.14/Contents/Home/bin/java`），或先手动保留该 VM option。"
                 ));
             }
+            let remote = commands
+                .iter()
+                .filter(|config| !config.main_class.is_empty() && !config.target.trim().is_empty())
+                .count();
+            if remote > 0 {
+                lines.push(format!(
+                    "- 运行目标：{remote} 个配置指向远程/容器（target 非空），agent 只注入本机 JVM，这些配置不会热更"
+                ));
+            }
         } else {
             lines.push(format!(
                 "- 运行配置：没有 .openidea/run.toml，或读不到；结构热更需要手动加 {ENHANCED_FLAG}"
@@ -538,6 +585,7 @@ struct RunConfig {
     module: String,
     main_class: String,
     command: String,
+    target: String,
 }
 
 /// The saved configuration whose main class is `path`, if any.
@@ -693,6 +741,10 @@ fn run_configs(text: &str) -> Vec<RunConfig> {
         } else if line.starts_with("command") {
             if let Some(value) = field(line, "command").filter(|_| config.command.is_empty()) {
                 config.command = value;
+            }
+        } else if line.starts_with("target") {
+            if let Some(value) = field(line, "target").filter(|_| config.target.is_empty()) {
+                config.target = value;
             }
         }
     }
@@ -1070,6 +1122,7 @@ id = \"application:shell:deploy\"
 name = \"Deploy\"
 kind = \"shell\"
 command = \"sh\"
+target = \"ssh:build-host\"
 ";
 
     #[test]
@@ -1083,6 +1136,7 @@ command = \"sh\"
         // A shell configuration has no main class; only Java ones count.
         assert_eq!(configs[1].id, "application:shell:deploy");
         assert!(configs[1].main_class.is_empty());
+        assert_eq!(configs[1].target, "ssh:build-host");
     }
 
     const SERVICE_ARG: &str = r#"{"services":[{"provider":"runConfigurations","id":"application:app:com.acme.App","kind":"spring-boot","name":"App","running":false,"runConfigurationId":"application:app:com.acme.App"}]}"#;
@@ -1223,6 +1277,45 @@ command = \"sh\"
 
         let bad_tool = plugin.call("compile", "{}", &host.invocation()).unwrap_err();
         assert!(matches!(bad_tool, Error::NotFound(_)), "{bad_tool}");
+    }
+
+    #[test]
+    fn warns_once_when_mapper_xml_is_not_in_an_output_directory() {
+        let host = MockHost::install().with_capabilities(&["project.read", "events", "ide.commands"]);
+        host.set_project_root(Some("/project"));
+        let mut plugin = HotReload::default();
+        plugin.activate(&context()).unwrap();
+
+        plugin.warn_if_xml_not_built(
+            &host.invocation(),
+            "/project/bdss-work/mod-a/src/main/resources/mapper/UserMapper.xml",
+        );
+        let notes = host.notifications();
+        assert_eq!(notes.len(), 1, "one note: {notes:?}");
+
+        // The same session does not repeat it, and a built output dir is silent.
+        plugin.warn_if_xml_not_built(
+            &host.invocation(),
+            "/project/bdss-work/mod-a/src/main/resources/mapper/Another.xml",
+        );
+        assert_eq!(host.notifications().len(), 1);
+    }
+
+    #[test]
+    fn silent_when_the_mapper_xml_is_built() {
+        let host = MockHost::install().with_capabilities(&["project.read", "events", "ide.commands"]);
+        host.set_project_root(Some("/project"));
+        host.add_file(
+            "/project/bdss-work/mod-a/target/classes/mapper/UserMapper.xml",
+            "<mapper namespace=\"a\"/>",
+        );
+        let mut plugin = HotReload::default();
+        plugin.activate(&context()).unwrap();
+        plugin.warn_if_xml_not_built(
+            &host.invocation(),
+            "/project/bdss-work/mod-a/src/main/resources/mapper/UserMapper.xml",
+        );
+        assert!(host.notifications().is_empty());
     }
 
     #[test]

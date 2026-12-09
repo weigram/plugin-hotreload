@@ -12,6 +12,10 @@ HOTSWAP_AGENT_JAR="${HOTSWAP_AGENT_JAR:-agent/lib/hotswap-agent-2.0.5.jar}"
 AGENT_JAR="agent/hotreload-agent.jar"
 PLUGIN_CLI="${OPENIDEA_PLUGIN:-openidea-plugin}"
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+# The agent jar is pinned by the java.agent approval; keep its version (and so
+# its bytes) independent of the plugin version. Bump agent/VERSION only when
+# the agent code changes.
+AGENT_VERSION="$(cat agent/VERSION 2>/dev/null || echo "$VERSION")"
 
 if [ -n "${JAVA_HOME_FOR_BUILD:-}" ]; then
   JAVAC="$JAVA_HOME_FOR_BUILD/bin/javac"
@@ -28,7 +32,7 @@ if [ ! -f "$HOTSWAP_AGENT_JAR" ]; then
   exit 1
 fi
 
-echo "== 1/4 Java agent ($VERSION) =="
+echo "== 1/4 Java agent ($AGENT_VERSION; plugin $VERSION) =="
 echo "    HotSwapAgent: $HOTSWAP_AGENT_JAR"
 rm -rf build/agent-classes
 mkdir -p build/agent-classes
@@ -42,7 +46,7 @@ if [ "${JAVAC_MAJOR:-0}" -ge 9 ]; then
 else
   "$JAVAC" -source 8 -target 8 -Xlint:-options -cp "$ASM_JAR:$HOTSWAP_AGENT_JAR" -d build/agent-classes @build/agent-sources.txt
 fi
-python3 agent/package.py build/agent-classes "$ASM_JAR" "$HOTSWAP_AGENT_JAR" "$AGENT_JAR" "$VERSION"
+python3 agent/package.py build/agent-classes "$ASM_JAR" "$HOTSWAP_AGENT_JAR" "$AGENT_JAR" "$AGENT_VERSION"
 
 echo "== 2/4 Rust component =="
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -63,7 +67,7 @@ echo "== 4/4 check =="
 cat <<EOF
 
 Built $VERSION:
-  agent: $AGENT_JAR
+  agent: $AGENT_JAR ($AGENT_VERSION)
   wasm : dist/plugin.wasm
 
 Load it in the IDE with \`openidea-plugin link\` and approve java.agent in

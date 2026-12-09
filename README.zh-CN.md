@@ -11,7 +11,7 @@ OpenIDEA 0.1.50+ 会自动加结构热更需要的 VM option，不需要手动�
 
 插件 ID：`weigram.hotreload`（社区市场 publisher `weigram`）。
 
-Hot Reload 入口需要 **OpenIDEA 0.1.55**（Plugin API 1.18）；其他功能 0.1.50 起可用。
+需要 **OpenIDEA 0.1.59**（Plugin API 1.22）。
 
 agent 的内核是 **HotSwapAgent 2.0.5**：类重定义、Spring bean/controller/AOP 重处理都由它负责；
 Mapper XML 由本插件的自研 reloader 负责（HA 的 MyBatis/MyBatis-Plus 插件被禁用，避免重复解析和代理冲突）。
@@ -277,6 +277,8 @@ Debug 会话进行中时，agent 把**类的重定义交给 IDE 的调试器**�
 `test/springboot-hotswap.sh` 实测（Run 模式）：新增 `@Service` 会出现在 bean 定义里；`Greeter` 改为 `new` 一个新类后能加载并返回新值，单进程。Debug 模式下同样的改动默认不生效（`state=v1`），加 `-Dhotreload.reloadInDebug=true` 才生效（`state=extra`）。
 
 ### 重新构建插件之后
+
+agent jar 的 `Implementation-Version` 取自 `agent/VERSION`，不再跟随插件版本：只改插件时 jar 字节不变，`java.agent` 的批准继续有效；只有改 agent 代码才需要提升 `agent/VERSION`。
 
 IDE 会把批准的 `java.agent` 绑定到 agent jar 的 SHA-256。换一个 `javac` 重新构建会改变这个哈希（实测：JBR 17 的 javac 和 JBR 25 的 javac 编同一份源码得到不同的 jar），之后 IDE 就不会再往任何启动里加 agent——包括它自带的 Run/Debug——控制台会提示 `The Java agent of plugin … was not applied`。在 **Settings › Plugins › Hot Reload** 里重新批准 `java.agent`，再重启应用即可。`build.sh` 在打包前会打印 jar 的 SHA-256，方便对比两次构建。
 
@@ -545,9 +547,7 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 ### 插件侧待办
 
 - [ ] **提示“只对新调用生效”**：检测被重定义的类是否还有栈帧，打印一行说明，避免“为什么还是旧值”的困惑。
-- [ ] **agent jar 跨补丁版本保持稳定**：`java.agent` 批准绑定 jar 的 SHA-256，任何一次重建（哪怕只改文档）都会让它失效。把 agent 版本和插件版本解耦，只有真改 agent 才需要重新批准。
 - [ ] **`@ConfigurationProperties` / `@Value` 重新绑定**未验证；加夹具，要么支持，要么明确写成只能重启。
-- [ ] **依赖 JAR 里的 Mapper XML** 不能热更（只监听 `target/classes`）；改动不在 classpath 上时要给出提示而不是静默无效果。
 - [ ] **自动识别的运行配置**：编辑器入口要求配置已保存到 `.openidea/run.toml`；再支持 `.run/*.run.xml`、`.idea/runConfigurations`，让 gutter 创建的配置不保存也能用。
 - [ ] **展示这次重载了什么**：目前只有 HA 的 `RELOAD … Reloading classes [...]` 行，把最近一次的类列表放进 `Hot Reload: Diagnose`。
 - [ ] **运行目标检测**：配置跑在 SSH/容器上时，在 Diagnose 里说明 agent 不会注入，而不是让用户猜为什么没热更。
