@@ -418,6 +418,10 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 - [ ] **Run target detection** — when a configuration runs on SSH/container, say in Diagnose that the agent is not injected, instead of letting the user wonder why nothing reloads.
 - [ ] **Spring XML (`applicationContext.xml`)** is deliberately not hot-reloaded (HA's resource listener is off so mapper XML is not parsed as bean definitions); keep it documented as restart-only.
 
+### Dependencies to follow
+
+- [ ] **HotSwapAgent updates** — bundled `agent/lib/hotswap-agent-2.0.5.jar` is the latest release (2026-11-10). When 2.0.6 ships, bump the jar, rerun `test/jdk-matrix.sh` + `test/springboot-hotswap.sh`, and check upstream's then-released work: static-initializer reinitialization (`Report and reinitialize changed static fields of a redefined class`, `Remember digests of the static initializers of classes`), new-class scanning for bean-definition scanners (`Offer a new class to every scanner of its base package`), and the MyBatis mapper-XML reloads. The first two would close the "static initializers" and part of the "new bean" items above.
+
 ### Test coverage to add
 
 - [ ] `test/springboot-hotswap.sh` in `test/jdk-matrix.sh` for JDK 17+ (Spring Boot 3 needs 17).

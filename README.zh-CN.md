@@ -553,6 +553,10 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 - [ ] **运行目标检测**：配置跑在 SSH/容器上时，在 Diagnose 里说明 agent 不会注入，而不是让用户猜为什么没热更。
 - [ ] **Spring XML（`applicationContext.xml`）** 故意不热更（关闭 HA 资源监听，避免 mapper XML 被当 bean 定义解析），保持“只能重启”的说明。
 
+### 需要跟进的依赖
+
+- [ ] **HotSwapAgent 更新**：内嵌的 `agent/lib/hotswap-agent-2.0.5.jar` 已是最新发布版（2026-11-10）。2.0.6 发布后升级 jar，重跑 `test/jdk-matrix.sh` 和 `test/springboot-hotswap.sh`，并核对上游届时已发布的：静态字段/静态初始化重新初始化（`Report and reinitialize changed static fields of a redefined class`、`Remember digests of the static initializers of classes`）、bean 定义扫描器接收新类（`Offer a new class to every scanner of its base package`）、MyBatis mapper XML 重载。前两项能直接消掉上面“静态初始化”和部分“新 bean”待办。
+
 ### 待补测试
 
 - [ ] 把 `test/springboot-hotswap.sh` 接进 `test/jdk-matrix.sh`（JDK 17+，Spring Boot 3 需要 17）。
