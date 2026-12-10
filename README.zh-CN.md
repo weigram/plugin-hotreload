@@ -550,7 +550,6 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 - [ ] **`@ConfigurationProperties` / `@Value` 重新绑定**未验证；加夹具，要么支持，要么明确写成只能重启。
 - [ ] **自动识别的运行配置**：编辑器入口要求配置已保存到 `.openidea/run.toml`；再支持 `.run/*.run.xml`、`.idea/runConfigurations`，让 gutter 创建的配置不保存也能用。
 - [ ] **展示这次重载了什么**：目前只有 HA 的 `RELOAD … Reloading classes [...]` 行，把最近一次的类列表放进 `Hot Reload: Diagnose`。
-- [ ] **运行目标检测**：配置跑在 SSH/容器上时，在 Diagnose 里说明 agent 不会注入，而不是让用户猜为什么没热更。
 - [ ] **Spring XML（`applicationContext.xml`）** 故意不热更（关闭 HA 资源监听，避免 mapper XML 被当 bean 定义解析），保持“只能重启”的说明。
 
 ### 需要跟进的依赖

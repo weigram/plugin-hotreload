@@ -415,7 +415,6 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 - [ ] **`@ConfigurationProperties` / `@Value` rebinding** after a reload is not verified; add a fixture and either support it or document it as restart-only.
 - [ ] **Detected run configurations** — the editor `Hot Reload: Run Current File` needs the configuration saved to `.openidea/run.toml`; also read `.run/*.run.xml` and `.idea/runConfigurations` so a gutter-created configuration works without saving.
 - [ ] **Show what was reloaded** — the HA `RELOAD … Reloading classes [...]` lines are the only record; expose the last reload's class list in `Hot Reload: Diagnose`.
-- [ ] **Run target detection** — when a configuration runs on SSH/container, say in Diagnose that the agent is not injected, instead of letting the user wonder why nothing reloads.
 - [ ] **Spring XML (`applicationContext.xml`)** is deliberately not hot-reloaded (HA's resource listener is off so mapper XML is not parsed as bean definitions); keep it documented as restart-only.
 
 ### Dependencies to follow
