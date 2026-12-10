@@ -350,7 +350,7 @@ DCEVM 8u282 and 11.0.15+1 are macOS x86_64 builds; they were run on Apple Silico
 | `test/e2e.sh` | Plain MyBatis mapper XML reload and method-body redefinition | JDK 8+ |
 | `test/multimodule.sh` | A→B Maven reactor: both output directories watched; recompiling B alone updates A, then A itself is redefined; one process | JDK 8+, Maven |
 | `test/mybatis-plus-xml.sh` | MyBatis-Plus `selectList` survives a resultMap-only XML reload; the XML statement then reloads `XML1` → `XML2` | JDK 8+, Maven |
-| `test/springboot-hotswap.sh` | Spring Boot: a new `@Service` is registered, a class that an existing class starts to `new` is loaded and used, one process | JDK 17+, Maven |
+| `test/springboot-hotswap.sh` | Spring Boot + MyBatis-Plus in one app: injected `selectList`, mapper XML `XML1`→`XML2`, `@ConfigurationProperties` rebinding, a new `@Service`, a new class used by an existing class, and the obsolete-frame warning — one process (run by `jdk-matrix.sh` on JDK 17+). The property rebind and the new-bean scan go through HotSwapAgent's Spring plugin and report `INFO` instead of failing on a JVM where it does not apply. | JDK 17+, Maven |
 | `test/structure.sh` | Structural-change matrix in isolated JVMs | JBR; the script adds `-XX:+AllowEnhancedClassRedefinition` |
 | `test/reloader-regression.sh` | Deferred mapper XML error rollback, per-`Configuration` targeting, injected BaseMapper statement preservation | JDK 8+ |
 | `test/capability.sh` | Per-operation probe, one fresh JVM per case | JDK, JBR, or DCEVM |
@@ -406,26 +406,22 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 
 - [ ] **Replace superclass** — every JVM refuses it; restart. Reported as a restart-only limitation.
 - [ ] **Remove / replace interface** — works only on JBR 21/25; JBR 11/17 and DCEVM refuse the hierarchy change.
-- [ ] **Obsolete frames** — methods already on the stack keep running the old bytecode; a long request does not see the change. Only a restart resets it.
+- [ ] **Obsolete frames** — methods already on the stack keep running the old bytecode; a long request does not see the change. The agent now warns when that happens, but only a restart resets the frame.
 - [ ] **Static initializers do not run again** after a reload.
 
 ### Plugin-side work
 
-- [ ] **Warn when a reload only affects future calls** — detect that the reloaded class has frames on the stack and print one line, so "why is my old value still there" is explained.
-- [ ] **`@ConfigurationProperties` / `@Value` rebinding** after a reload is not verified; add a fixture and either support it or document it as restart-only.
 - [ ] **Detected run configurations** — the editor `Hot Reload: Run Current File` needs the configuration saved to `.openidea/run.toml`; also read `.run/*.run.xml` and `.idea/runConfigurations` so a gutter-created configuration works without saving.
 - [ ] **Show what was reloaded** — the HA `RELOAD … Reloading classes [...]` lines are the only record; expose the last reload's class list in `Hot Reload: Diagnose`.
 - [ ] **Spring XML (`applicationContext.xml`)** is deliberately not hot-reloaded (HA's resource listener is off so mapper XML is not parsed as bean definitions); keep it documented as restart-only.
 
 ### Dependencies to follow
 
-- [ ] **HotSwapAgent updates** — bundled `agent/lib/hotswap-agent-2.0.5.jar` is the latest release (2026-11-10). When 2.0.6 ships, bump the jar, rerun `test/jdk-matrix.sh` + `test/springboot-hotswap.sh`, and check upstream's then-released work: static-initializer reinitialization (`Report and reinitialize changed static fields of a redefined class`, `Remember digests of the static initializers of classes`), new-class scanning for bean-definition scanners (`Offer a new class to every scanner of its base package`), and the MyBatis mapper-XML reloads. The first two would close the "static initializers" and part of the "new bean" items above.
+- [ ] **HotSwapAgent updates** — bundled `agent/lib/hotswap-agent-2.0.5.jar` is the latest release (2026-11-10). When 2.0.6 ships, bump the jar, rerun `test/jdk-matrix.sh` + `test/springboot-hotswap.sh`, and check upstream's then-released work: static-initializer reinitialization (`Report and reinitialize changed static fields of a redefined class`, `Remember digests of the static initializers of classes`), new-class scanning for bean-definition scanners (`Offer a new class to every scanner of its base package`), and the MyBatis mapper-XML reloads. The first two would close the "static initializers" and part of the "new bean" items above. On the bundled 2.0.5 the new-bean scan and the property rebind are JVM-dependent (the Spring Boot fixture reports `INFO` for them on JDK 21/25 and JBR 25).
 
 ### Test coverage to add
 
-- [ ] `test/springboot-hotswap.sh` in `test/jdk-matrix.sh` for JDK 17+ (Spring Boot 3 needs 17).
 - [ ] An end-to-end debug test: breakpoint + reload, asserting the breakpoint still hits (needs driving the IDE, not just the agent).
-- [ ] A combined Spring Boot + MyBatis-Plus fixture (bean refresh and mapper XML reload in one app).
 
 ## 6. Build and License
 

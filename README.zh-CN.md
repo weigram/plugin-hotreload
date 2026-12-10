@@ -451,7 +451,7 @@ agent 启动时会打印 `watching N class directories`。如果没有这一行�
 | `test/e2e.sh` | 普通 MyBatis 的 Mapper XML 刷新 + 方法体重定义 | JDK 8+ |
 | `test/multimodule.sh` | A→B Maven 多模块：两个输出目录都被监听；只重编译 B 时 A 看到 B 的新方法体；随后 A 自身也能重定义；进程不重启 | JDK 8+、Maven |
 | `test/mybatis-plus-xml.sh` | MyBatis-Plus 注入的 `selectList` 在 resultMap-only XML 刷新后仍存在；XML 语句随后从 `XML1` 刷到 `XML2` | JDK 8+、Maven |
-| `test/springboot-hotswap.sh` | Spring Boot：新增 `@Service` 会被注册；已有类改为 `new` 一个新类后能加载并使用；单进程 | JDK 17+、Maven |
+| `test/springboot-hotswap.sh` | 同一个 Spring Boot + MyBatis-Plus 应用：注入的 `selectList`、mapper XML `XML1`→`XML2`、`@ConfigurationProperties` 重绑定、新增 `@Service`、已有类 `new` 新类、旧栈帧提示；单进程（`jdk-matrix.sh` 在 JDK 17+ 自动运行）。属性重绑定和新 bean 扫描走 HotSwapAgent 的 Spring 插件，在不适用的 JVM 上输出 `INFO` 而不算失败。 | JDK 17+、Maven |
 | `test/structure.sh` | 结构变更矩阵，每个 case 独立 JVM | JBR；脚本自动加 `-XX:+AllowEnhancedClassRedefinition` |
 | `test/reloader-regression.sh` | Mapper XML 延迟解析错误回滚、按 `Configuration` 定向刷新、保留注入的 BaseMapper 语句 | JDK 8+ |
 | `test/capability.sh` | 按操作类型逐个探测，每个 case 新 JVM | JDK、JBR 或 DCEVM |
@@ -541,26 +541,22 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 
 - [ ] **替换父类**：所有 JVM 都拒绝，只能重启。
 - [ ] **删除 / 替换接口**：只有 JBR 21/25 支持，JBR 11/17 和 DCEVM 会因层次变更失败。
-- [ ] **旧栈帧**：已经在栈上的方法继续跑旧字节码，一个长请求看不到改动，只有重启能清掉。
+- [ ] **旧栈帧**：已经在栈上的方法继续跑旧字节码，一个长请求看不到改动；agent 现在会提示，但只有重启能清掉。
 - [ ] **静态初始化块不会重跑**。
 
 ### 插件侧待办
 
-- [ ] **提示“只对新调用生效”**：检测被重定义的类是否还有栈帧，打印一行说明，避免“为什么还是旧值”的困惑。
-- [ ] **`@ConfigurationProperties` / `@Value` 重新绑定**未验证；加夹具，要么支持，要么明确写成只能重启。
 - [ ] **自动识别的运行配置**：编辑器入口要求配置已保存到 `.openidea/run.toml`；再支持 `.run/*.run.xml`、`.idea/runConfigurations`，让 gutter 创建的配置不保存也能用。
 - [ ] **展示这次重载了什么**：目前只有 HA 的 `RELOAD … Reloading classes [...]` 行，把最近一次的类列表放进 `Hot Reload: Diagnose`。
 - [ ] **Spring XML（`applicationContext.xml`）** 故意不热更（关闭 HA 资源监听，避免 mapper XML 被当 bean 定义解析），保持“只能重启”的说明。
 
 ### 需要跟进的依赖
 
-- [ ] **HotSwapAgent 更新**：内嵌的 `agent/lib/hotswap-agent-2.0.5.jar` 已是最新发布版（2026-11-10）。2.0.6 发布后升级 jar，重跑 `test/jdk-matrix.sh` 和 `test/springboot-hotswap.sh`，并核对上游届时已发布的：静态字段/静态初始化重新初始化（`Report and reinitialize changed static fields of a redefined class`、`Remember digests of the static initializers of classes`）、bean 定义扫描器接收新类（`Offer a new class to every scanner of its base package`）、MyBatis mapper XML 重载。前两项能直接消掉上面“静态初始化”和部分“新 bean”待办。
+- [ ] **HotSwapAgent 更新**：内嵌的 `agent/lib/hotswap-agent-2.0.5.jar` 已是最新发布版（2026-11-10）。2.0.6 发布后升级 jar，重跑 `test/jdk-matrix.sh` 和 `test/springboot-hotswap.sh`，并核对上游届时已发布的：静态字段/静态初始化重新初始化（`Report and reinitialize changed static fields of a redefined class`、`Remember digests of the static initializers of classes`）、bean 定义扫描器接收新类（`Offer a new class to every scanner of its base package`）、MyBatis mapper XML 重载。前两项能直接消掉上面“静态初始化”和部分“新 bean”待办。当前 2.0.5 下新 bean 扫描和属性重绑定依赖 JVM（Spring Boot 夹具在 JDK 21/25、JBR 25 上对这两项输出 `INFO`）。
 
 ### 待补测试
 
-- [ ] 把 `test/springboot-hotswap.sh` 接进 `test/jdk-matrix.sh`（JDK 17+，Spring Boot 3 需要 17）。
 - [ ] 端到端调试测试：断点 + 热更，断言断点仍能命中（需要驱动 IDE，不只是 agent）。
-- [ ] Spring Boot + MyBatis-Plus 合体夹具（bean 刷新和 mapper XML 刷新在同一个应用里）。
 
 ## 开发
 

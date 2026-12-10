@@ -51,6 +51,9 @@ for home in "${homes[@]}"; do
     continue
   fi
   label="$(jdk_label "$java")"
+  version_text="$("$java" -version 2>&1)"
+  major="$(printf '%s\n' "$version_text" | sed -n 's/.*version "\([0-9][0-9]*\)\..*/\1/p' | head -1)"
+  if printf '%s\n' "$version_text" | grep -q '1\.8\.'; then major=8; fi
   echo
   echo "============================================================"
   echo "$label"
@@ -81,6 +84,20 @@ for home in "${homes[@]}"; do
     fail=$((fail + 1))
   else
     pass=$((pass + 1))
+  fi
+
+  if [ "${major:-0}" -ge 17 ]; then
+    sb_out="$(JAVA="$java" JAVAC="$home/bin/javac" JAVA_HOME="$home" ./springboot-hotswap.sh 2>&1)"
+    sb_rc=$?
+    printf '%s\n' "$sb_out"
+    if [ "$sb_rc" -ne 0 ]; then
+      fail=$((fail + 1))
+    else
+      pass=$((pass + 1))
+    fi
+  else
+    echo "SKIP: $label (Spring Boot 3 needs JDK 17)"
+    skip=$((skip + 1))
   fi
 
   structure_out="$(JAVA="$java" JAVAC="$home/bin/javac" JAVA_HOME="$home" ./structure.sh 2>&1)"

@@ -64,6 +64,7 @@ final class Agent {
 
         // HotSwapAgent reflects into java.base; open the packages at runtime so
         // the IDE's -javaagent injection (plus API 1.14 vmOptions) is enough.
+        ObsoleteFramesWatcher.install(instrumentation);
         boolean modulesOpen = JdkModuleOpens.open(instrumentation);
 
         // Register our transformer before HA starts, so MyBatis Configuration
@@ -201,7 +202,7 @@ final class Agent {
         } catch (Throwable ignored) {
             // fall through
         }
-        return "1.4.6";
+        return "1.5.0";
     }
 
     private static boolean isJetBrainsRuntime() {
