@@ -353,6 +353,10 @@ impl HotReload {
             .as_deref()
             .map(|root| format!("{root}/.openidea/run.toml"))
             .and_then(|path| project.as_ref().and_then(|p| p.read_file(&path).ok()));
+        let last_reload = root
+            .as_deref()
+            .map(|root| format!("{root}/.openidea/.hotreload-last-reload.json"))
+            .and_then(|path| project.as_ref().and_then(|p| p.read_file(&path).ok()));
 
         let mut lines: Vec<String> = Vec::new();
         lines.push("# Hot Reload 诊断".to_string());
@@ -451,6 +455,12 @@ impl HotReload {
             ));
         }
 
+        lines.push(String::new());
+        lines.push("## 最近一次重载".to_string());
+        lines.push(match &last_reload {
+            None => "暂无记录：agent 还没有在这个项目里重载过类（启动一次 Run / Debug 后再看）".to_string(),
+            Some(text) => describe_reload(text),
+        });
         lines.push(String::new());
         lines.push("## agent".to_string());
         lines.push(
@@ -861,6 +871,34 @@ fn is_source_change(path: &str, include_xml: bool) -> bool {
             || lower.starts_with("src/");
     }
     false
+}
+
+/// The journal the agent leaves in `.openidea`: `{ updatedAt, classes }`.
+fn describe_reload(text: &str) -> String {
+    let value: serde_json::Value = match serde_json::from_str(text) {
+        Ok(value) => value,
+        Err(_) => return "记录读不出来（文件格式不对）".to_string(),
+    };
+    let classes: Vec<String> = value
+        .get("classes")
+        .and_then(|classes| classes.as_array())
+        .map(|classes| {
+            classes
+                .iter()
+                .filter_map(|class| class.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if classes.is_empty() {
+        return "最近一次重载没有类（可能只有 Mapper XML）".to_string();
+    }
+    let shown: Vec<&str> = classes.iter().take(20).map(String::as_str).collect();
+    let more = if classes.len() > shown.len() {
+        format!("（共 {} 个，只列前 20 个）", classes.len())
+    } else {
+        String::new()
+    };
+    format!("{}{more}", shown.join("、"))
 }
 
 fn detect_java(project: &Project) -> Option<(u32, String)> {
@@ -1277,6 +1315,16 @@ target = \"ssh:build-host\"
 
         let bad_tool = plugin.call("compile", "{}", &host.invocation()).unwrap_err();
         assert!(matches!(bad_tool, Error::NotFound(_)), "{bad_tool}");
+    }
+
+    #[test]
+    fn describes_the_last_reload_journal() {
+        assert_eq!(
+            describe_reload(r#"{"updatedAt":1,"classes":["a.B","c.D"]}"#),
+            "a.B、c.D"
+        );
+        assert_eq!(describe_reload(r#"{"updatedAt":1,"classes":[]}"#), "最近一次重载没有类（可能只有 Mapper XML）");
+        assert_eq!(describe_reload("not json"), "记录读不出来（文件格式不对）");
     }
 
     #[test]

@@ -14,7 +14,7 @@ JAVA="${JAVA:-java}"
 JAVAC="${JAVAC:-javac}"
 MVN="${MVN:-mvn}"
 
-cleanup() { [ -n "$PID" ] && kill "$PID" 2>/dev/null; rm -f "$SRC/AlphaService.java" "$SRC/Extra.java"; cp "$FIXTURE/target/Greeter.java.orig" "$SRC/Greeter.java" 2>/dev/null; }
+cleanup() { [ -n "$PID" ] && kill "$PID" 2>/dev/null; rm -f "$SRC/AlphaService.java" "$SRC/Extra.java"; rm -rf "$FIXTURE/.openidea"; cp "$FIXTURE/target/Greeter.java.orig" "$SRC/Greeter.java" 2>/dev/null; }
 trap cleanup EXIT
 
 fail() { echo "FAIL: $*" >&2; tail -30 "$LOG" >&2; exit 1; }
@@ -36,6 +36,7 @@ CP="$CLASSES:$(cat "$FIXTURE/target/cp.txt")"
 cp "$SRC/Greeter.java" "$FIXTURE/target/Greeter.java.orig"
 
 echo "== start app =="
+mkdir -p "$FIXTURE/.openidea"
 # Structural hot reload needs JBR/DCEVM; a standard JDK rejects the flag.
 FLAGS=()
 if "$JAVA" -XX:+AllowEnhancedClassRedefinition -version >/dev/null 2>&1; then
@@ -51,7 +52,12 @@ PID=$!
 wait_text /state "v1" 40 || fail "app did not start"
 result "RESULT|springboot-start|PASS|"
 
-if get /mp | grep -Fq "mp=2" && get /xml | grep -Fq "XML1"; then
+mp_ok=0
+for _ in $(seq 1 20); do
+  if get /mp | grep -Fq "mp=2" && get /xml | grep -Fq "XML1"; then mp_ok=1; break; fi
+  sleep 0.5
+done
+if [ "$mp_ok" = "1" ]; then
   result "RESULT|springboot-mybatis-plus-initial|PASS|"
 else
   result "RESULT|springboot-mybatis-plus-initial|FAIL|$(get /mp) $(get /xml)"
@@ -176,6 +182,19 @@ if wait_text /state "extra" 20; then
   result "RESULT|springboot-new-class-used|PASS|"
 else
   result "RESULT|springboot-new-class-used|FAIL|never returned extra"
+fi
+
+echo "== reload journal for Diagnose =="
+JOURNAL="$FIXTURE/.openidea/.hotreload-last-reload.json"
+journal_ok=0
+for _ in $(seq 1 20); do
+  if grep -Fq 'demo.springboot.Greeter' "$JOURNAL" 2>/dev/null; then journal_ok=1; break; fi
+  sleep 0.5
+done
+if [ "$journal_ok" = "1" ]; then
+  result "RESULT|springboot-reload-journal|PASS|"
+else
+  result "RESULT|springboot-reload-journal|FAIL|$(cat "$JOURNAL" 2>/dev/null)"
 fi
 
 echo "== one process =="

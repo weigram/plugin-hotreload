@@ -35,6 +35,7 @@ final class ObsoleteFramesWatcher {
                         String name = className.replace('/', '.');
                         if (!name.startsWith("com.hotreload.") && !name.startsWith("org.hotswap.")) {
                             PENDING.put(name, System.currentTimeMillis());
+                            ReloadJournal.record(name);
                         }
                     }
                     return null;
