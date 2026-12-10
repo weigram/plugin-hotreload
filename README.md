@@ -411,8 +411,9 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 
 ### Plugin-side work
 
-- [ ] **Detected run configurations** — the editor `Hot Reload: Run Current File` needs the configuration saved to `.openidea/run.toml`; also read `.run/*.run.xml` and `.idea/runConfigurations` so a gutter-created configuration works without saving.
+- [ ] **Gutter temporary configurations** — `.run/*.run.xml` and `.idea/runConfigurations` are imported by the IDE and saved, so the editor entry works for them; a configuration created by a single gutter run stays temporary and has no id the plugin can start. Needs an IDE API to run the active temporary configuration.
 - [ ] **Show what was reloaded** — the HA `RELOAD … Reloading classes [...]` lines are the only record; expose the last reload's class list in `Hot Reload: Diagnose`.
+- [ ] **mybatis-spring noise during a Spring reprocess** — HotSwapAgent's Spring reload re-runs `BeanDefinitionRegistryPostProcessor`s, so `MapperScannerConfigurer` logs `applicationContext is null` and `No MyBatis mapper was found` (harmless, noisy). Filter it or avoid the re-run.
 - [ ] **Spring XML (`applicationContext.xml`)** is deliberately not hot-reloaded (HA's resource listener is off so mapper XML is not parsed as bean definitions); keep it documented as restart-only.
 
 ### Dependencies to follow

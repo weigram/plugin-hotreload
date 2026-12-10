@@ -546,8 +546,9 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 
 ### 插件侧待办
 
-- [ ] **自动识别的运行配置**：编辑器入口要求配置已保存到 `.openidea/run.toml`；再支持 `.run/*.run.xml`、`.idea/runConfigurations`，让 gutter 创建的配置不保存也能用。
+- [ ] **gutter 临时配置**：`.run/*.run.xml`、`.idea/runConfigurations` 会被 IDE 导入并保存，编辑器入口对它们有效；只跑一次的 gutter 临时配置不会写进 run.toml，也没有插件能用的 id。需要 IDE 提供“运行当前临时配置”的 API。
 - [ ] **展示这次重载了什么**：目前只有 HA 的 `RELOAD … Reloading classes [...]` 行，把最近一次的类列表放进 `Hot Reload: Diagnose`。
+- [ ] **Spring reprocess 时 mybatis-spring 的噪音**：HotSwapAgent 的 Spring 重载会重跑 `BeanDefinitionRegistryPostProcessor`，于是 `MapperScannerConfigurer` 打出 `applicationContext is null` 和 `No MyBatis mapper was found`（无害但吵）。过滤它或避免重跑。
 - [ ] **Spring XML（`applicationContext.xml`）** 故意不热更（关闭 HA 资源监听，避免 mapper XML 被当 bean 定义解析），保持“只能重启”的说明。
 
 ### 需要跟进的依赖
