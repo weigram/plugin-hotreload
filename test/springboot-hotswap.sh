@@ -197,6 +197,14 @@ else
   result "RESULT|springboot-reload-journal|FAIL|$(cat "$JOURNAL" 2>/dev/null)"
 fi
 
+echo "== Spring reprocess noise =="
+noise="$(grep -cE 'Failed to invoke PostProcessorRegistrationDelegate|No MyBatis mapper was found|Bean already defined with the same name' "$LOG")"
+if [ "$noise" = "0" ]; then
+  result "RESULT|springboot-reprocess-noise|PASS|"
+else
+  result "RESULT|springboot-reprocess-noise|FAIL|$noise noisy lines"
+fi
+
 echo "== one process =="
 if kill -0 "$PID" 2>/dev/null && [ "$(grep -c '### STARTED' "$LOG")" = "1" ]; then
   result "RESULT|springboot-single-process|PASS|"

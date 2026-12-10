@@ -255,6 +255,8 @@ The IDE pins an approved `java.agent` to the agent jar's SHA-256. Rebuilding wit
 
 ### Notes
 
+A Spring reprocess re-runs `BeanDefinitionRegistryPostProcessor`s, and mybatis-spring's `MapperScannerConfigurer` cannot run a second time. HotSwapAgent logged that as an error with a stack trace and the scanner warned `No MyBatis mapper was found` / `Bean already defined with the same name`; the agent now replaces the trace with one line and raises that scanner's logger to `ERROR` for the reload window, so startup warnings stay intact.
+
 `Hot Reload: Diagnose` lists the classes of the last reload. The agent records them in `.openidea/.hotreload-last-reload.json` (safe to gitignore); a reload done by the IDE's debugger (java-debug) is recorded too, because every redefinition passes through the agent's transformer.
 
 - Do **not** add a second external `hotswap-agent-2.0.5.jar` or `-XX:HotswapAgent=external`.
@@ -414,7 +416,6 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 ### Plugin-side work
 
 - [ ] **Gutter temporary configurations** — `.run/*.run.xml` and `.idea/runConfigurations` are imported by the IDE and saved, so the editor entry works for them; a configuration created by a single gutter run stays temporary and has no id the plugin can start. Needs an IDE API to run the active temporary configuration.
-- [ ] **mybatis-spring noise during a Spring reprocess** — HotSwapAgent's Spring reload re-runs `BeanDefinitionRegistryPostProcessor`s, so `MapperScannerConfigurer` logs `applicationContext is null` and `No MyBatis mapper was found` (harmless, noisy). Filter it or avoid the re-run.
 - [ ] **Spring XML (`applicationContext.xml`)** is deliberately not hot-reloaded (HA's resource listener is off so mapper XML is not parsed as bean definitions); keep it documented as restart-only.
 
 ### Dependencies to follow

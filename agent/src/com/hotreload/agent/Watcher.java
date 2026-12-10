@@ -112,12 +112,22 @@ final class Watcher implements Runnable {
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                         String name = file.getFileName() == null ? "" : file.getFileName().toString();
+                        // Properties changes are not reloaded here, but HA's
+                        // Spring plugin reacts to them and re-runs the bean
+                        // factories; quiet mybatis-spring's scanner for that too.
+                        boolean configuration = name.endsWith(".properties")
+                                || name.endsWith(".yml") || name.endsWith(".yaml");
                         boolean watched = (args.classes && name.endsWith(".class"))
-                                || (args.xml && name.endsWith(".xml"));
+                                || (args.xml && name.endsWith(".xml"))
+                                || configuration;
                         if (!watched) {
                             return FileVisitResult.CONTINUE;
                         }
                         seen.add(file);
+                        if (configuration) {
+                            LogbackQuiet.quietMyBatisScanner();
+                            return FileVisitResult.CONTINUE;
+                        }
                         consider(root, file);
                         return FileVisitResult.CONTINUE;
                     }

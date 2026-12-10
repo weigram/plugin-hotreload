@@ -22,11 +22,49 @@ public final class HotswapLogHandler extends AgentLoggerHandler {
                 || text.contains("spring plugin initialized");
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean MENTIONED =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * HA's Spring reload re-runs BeanDefinitionRegistryPostProcessors, and
+     * mybatis-spring's MapperScannerConfigurer cannot run a second time (its
+     * ApplicationContext field is null there). HA logs it as an ERROR; bean
+     * definitions are unaffected, so it is reported once instead.
+     */
+    private static boolean isMyBatisReprocessNoise(AgentLogger.Level level, String message, Throwable throwable) {
+        if (level != AgentLogger.Level.ERROR) {
+            return false;
+        }
+        boolean named = message != null && message.contains("PostProcessorRegistrationDelegate");
+        Throwable current = throwable;
+        for (int depth = 0; current != null && depth < 8; depth++, current = current.getCause()) {
+            boolean fromMyBatis = "org.mybatis.spring.mapper.MapperScannerConfigurer"
+                    .equals(current.getClass().getName());
+            StackTraceElement[] frames = current.getStackTrace();
+            for (int i = 0; !fromMyBatis && frames != null && i < frames.length && i < 12; i++) {
+                if (frames[i].getClassName().startsWith("org.mybatis.spring.mapper.MapperScannerConfigurer")) {
+                    fromMyBatis = true;
+                }
+            }
+            if (fromMyBatis && named) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     @SuppressWarnings("rawtypes")
     public void print(Class source, AgentLogger.Level level, String message,
                       Throwable throwable, Object... arguments) {
         if (isNoise(level, message)) {
+            return;
+        }
+        if (isMyBatisReprocessNoise(level, message, throwable)) {
+            if (MENTIONED.compareAndSet(false, true)) {
+                Log.info("Spring reprocess: mybatis-spring 的 MapperScannerConfigurer 不能在重载时重跑"
+                        + "（applicationContext 为空），已忽略；bean 定义不受影响");
+            }
             return;
         }
         super.print(source, level, message, throwable, arguments);
