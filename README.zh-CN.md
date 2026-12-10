@@ -296,7 +296,7 @@ Run / Debug 不自己起 `mvn`，而是调用 IDE 的 `run.runContext` / `run.de
 
 ### 设置
 
-Spring reprocess 会重跑 `BeanDefinitionRegistryPostProcessor`，而 mybatis-spring 的 `MapperScannerConfigurer` 不能重跑第二次。HotSwapAgent 原来会打一整段错误堆栈，扫描器还会告警 `No MyBatis mapper was found` / `Bean already defined with the same name`；现在 agent 把那整段换成一行说明，并在重载窗口把该扫描器的日志级别提到 `ERROR`，启动阶段的告警不受影响。
+Spring reprocess 会重跑 `BeanDefinitionRegistryPostProcessor`，而 mybatis-spring 的 `MapperScannerConfigurer` 不能重跑第二次。HotSwapAgent 会打一整段错误堆栈；agent 现在把它换成一行说明（“MapperScannerConfigurer 不能在重载时重跑…”）。扫描器自己的两行 `WARN`（`No MyBatis mapper was found`、`Bean already defined with the same name`）来自 webapp classloader 里独立的 logback 上下文，每次重载仍可能出现一两次，但无害。
 
 `Hot Reload: Diagnose` 会列出最近一次重载的类：agent 把它们记录在 `.openidea/.hotreload-last-reload.json`（可以加进 .gitignore）；调试时由 java-debug 完成的重载也会记录，因为重定义都会经过 agent 的 transformer。
 
@@ -551,6 +551,7 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 ### 插件侧待办
 
 - [ ] **gutter 临时配置**：`.run/*.run.xml`、`.idea/runConfigurations` 会被 IDE 导入并保存，编辑器入口对它们有效；只跑一次的 gutter 临时配置不会写进 run.toml，也没有插件能用的 id。需要 IDE 提供“运行当前临时配置”的 API。
+- [ ] **重载时的 Mapper 扫描告警**：`ClassPathMapperScanner` 的两行 WARN 仍会出现（webapp classloader 有独立的 logback 上下文，agent 改级别到不了那里）。错误堆栈已经过滤。
 - [ ] **Spring XML（`applicationContext.xml`）** 故意不热更（关闭 HA 资源监听，避免 mapper XML 被当 bean 定义解析），保持“只能重启”的说明。
 
 ### 需要跟进的依赖

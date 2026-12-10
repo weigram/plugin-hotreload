@@ -42,7 +42,6 @@ final class ReloadJournal {
         }
         synchronized (LOCK) {
             CLASSES.add(className);
-            LogbackQuiet.quietMyBatisScanner();
             scheduleFlush();
         }
     }

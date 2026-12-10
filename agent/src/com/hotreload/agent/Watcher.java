@@ -125,8 +125,7 @@ final class Watcher implements Runnable {
                         }
                         seen.add(file);
                         if (configuration) {
-                            LogbackQuiet.quietMyBatisScanner();
-                            return FileVisitResult.CONTINUE;
+                                            return FileVisitResult.CONTINUE;
                         }
                         consider(root, file);
                         return FileVisitResult.CONTINUE;
