@@ -4,6 +4,8 @@ import java.lang.instrument.Instrumentation;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -64,7 +66,8 @@ final class Agent {
 
         // HotSwapAgent reflects into java.base; open the packages at runtime so
         // the IDE's -javaagent injection (plus API 1.14 vmOptions) is enough.
-        ReloadJournal.start(ClassDirs.discover(args));
+        List<Path> classDirs = ClassDirs.discover(args);
+        ReloadJournal.start(classDirs);
         ObsoleteFramesWatcher.install(instrumentation);
         boolean modulesOpen = JdkModuleOpens.open(instrumentation);
 
@@ -90,6 +93,14 @@ final class Agent {
             Log.warn("HotSwapAgent 未加载：退回自研类重定义，方法体和 XML 可用，但没有 Spring bean/controller reprocess");
         }
         Log.info("Mapper XML reload: " + (args.xml ? "on (custom namespace reloader)" : "off"));
+
+        // Debug default: java-debug redefines the classes and keeps the
+        // breakpoints. Spring still has to learn about classes that were
+        // compiled for the first time; the plugin's `java-classes-redefined`
+        // handler writes the request this poller reads.
+        if (hotswapAgent && isDebugging() && !reloadInDebug()) {
+            DebugReload.start(instrumentation, classDirs);
+        }
 
         if (args.classes || args.xml) {
             Thread watcher = new Thread(new Watcher(instrumentation, args), "hotreload-watcher");

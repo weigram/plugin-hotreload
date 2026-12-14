@@ -43,7 +43,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hotreload"
-version = "1.6.0"
+version = "1.7.0"
 dependencies = [
  "openidea-plugin",
  "serde_json",
@@ -105,7 +105,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "openidea-plugin"
 version = "0.1.0"
-source = "git+https://github.com/l0ng-ai/openidea?tag=v0.1.59#d63a0b9f5c0ceb86777fb662656c304871606fb2"
+source = "git+https://github.com/l0ng-ai/openidea?tag=v0.1.60#f18c9e997d31e658cfba4287756e738eab88f0a6"
 dependencies = [
  "serde",
  "serde_json",

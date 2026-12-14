@@ -36,6 +36,16 @@ final class ReloadJournal {
         Log.debug("reload journal: " + file);
     }
 
+    /**
+     * The Debug reload request the plugin writes, next to the journal. The
+     * plugin cannot call into the JVM, so this file is the only channel
+     * between an API 1.23 `java-classes-redefined` event and the agent.
+     */
+    static Path debugRequestFile() {
+        Path journal = file;
+        return journal == null ? null : journal.resolveSibling(".hotreload-debug-reload");
+    }
+
     static void record(String className) {
         if (file == null) {
             return;

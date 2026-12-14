@@ -20,6 +20,10 @@ use openidea_plugin::{
 };
 
 const STATUS_ID: &str = "weigram.hotreload.status";
+/// Where the plugin hands a Debug HotSwap reload to the agent in the JVM. The
+/// two halves share only the project directory: `java-classes-redefined`
+/// arrives in this component, and the agent's poller reads the file.
+const DEBUG_RELOAD_FILE: &str = ".openidea/.hotreload-debug-reload";
 /// The IDE registers an executor action per plugin: `pluginExecutor.<id>.run`.
 /// The manifest id prefixes the action; the short id is the fallback.
 const EXECUTOR_ACTIONS: [&str; 2] = ["pluginExecutor.weigram.hotreload", "pluginExecutor.hotreload"];
@@ -33,6 +37,8 @@ struct HotReload {
     warned_missing_permission: bool,
     /// One note per session when a mapper XML was not built into an output directory.
     warned_xml_output: bool,
+    /// One note per session when the debug-refresh request file cannot be written.
+    warned_debug_refresh: bool,
 }
 
 impl Plugin for HotReload {
@@ -42,6 +48,15 @@ impl Plugin for HotReload {
             host::log(
                 LogLevel::Warn,
                 &format!("Hot Reload: cannot subscribe to files-changed: {error}"),
+            );
+        }
+        // API 1.23: a Debug session's java-debug HotSwap reload. The debugger
+        // keeps the breakpoints; the agent in that JVM does the framework
+        // refresh (see REQUEST_FILE).
+        if let Err(error) = host::subscribe(EventKind::JavaClassesRedefined) {
+            host::log(
+                LogLevel::Warn,
+                &format!("Hot Reload: cannot subscribe to java-classes-redefined: {error}"),
             );
         }
         self.set_status("Hot Reload", "保存 Java / Mapper XML 后自动编译并热更新；点击立即编译");
@@ -68,10 +83,16 @@ impl Plugin for HotReload {
 
     fn handle_events(&mut self, events: &[Event], ctx: &Invocation) {
         for event in events {
-            if let Event::FilesChanged(changes) = event {
-                if let Err(error) = self.on_files_changed(changes, ctx) {
-                    host::log(LogLevel::Warn, &format!("Hot Reload: {error}"));
+            match event {
+                Event::FilesChanged(changes) => {
+                    if let Err(error) = self.on_files_changed(changes, ctx) {
+                        host::log(LogLevel::Warn, &format!("Hot Reload: {error}"));
+                    }
                 }
+                Event::Other { kind, data } if kind == "java-classes-redefined" => {
+                    self.on_java_classes_redefined(data, ctx);
+                }
+                _ => {}
             }
         }
     }
@@ -150,6 +171,53 @@ impl HotReload {
         self.last_build_ms = now;
 
         self.trigger_build(&target, ctx, true)
+    }
+
+    /// A Debug session's HotSwap reload (API 1.23).
+    ///
+    /// The IDE's java-debug redefined the classes, which keeps their
+    /// breakpoints, so the agent must not redefine anything again. It still
+    /// needs to know the reload happened: a class compiled for the first time
+    /// has no Spring bean definition yet. Write the session's outcome to a
+    /// small file in `.openidea` — this component cannot call into the JVM —
+    /// and the agent's poller refreshes Spring and registers the new classes.
+    fn on_java_classes_redefined(&mut self, data: &str, ctx: &Invocation) {
+        let Some(project) = ctx.project() else {
+            return;
+        };
+        let Ok(event) = serde_json::from_str::<serde_json::Value>(data) else {
+            host::log(
+                LogLevel::Warn,
+                "Hot Reload: java-classes-redefined carries malformed JSON",
+            );
+            return;
+        };
+        let mut text = format!("at={}\n", now_ms());
+        for field in ["session", "config", "error"] {
+            if let Some(value) = event.get(field).and_then(|v| v.as_str()) {
+                text.push_str(&format!(
+                    "{field}={}\n",
+                    value.replace('\n', " ").replace('\r', " ")
+                ));
+            }
+        }
+        for class in event.get("classes").and_then(|v| v.as_array()).into_iter().flatten() {
+            if let Some(name) = class.as_str() {
+                text.push_str(&format!("class={name}\n"));
+            }
+        }
+        if let Err(error) = project.write_file(DEBUG_RELOAD_FILE, &text) {
+            if !self.warned_debug_refresh {
+                self.warned_debug_refresh = true;
+                self.warn(
+                    "Hot Reload · Debug 刷新需要 project.write",
+                    &format!(
+                        "写入 {DEBUG_RELOAD_FILE} 失败：{error}。在 Settings › Plugins › Hot Reload \
+                         里允许 project.write 后，Debug 中新增的 @Service / @Component 才会在热更后注册。"
+                    ),
+                );
+            }
+        }
     }
 
     /// A mapper XML only hot-reloads when the IDE copies it into the module's
@@ -1364,6 +1432,37 @@ target = \"ssh:build-host\"
             "/project/bdss-work/mod-a/src/main/resources/mapper/UserMapper.xml",
         );
         assert!(host.notifications().is_empty());
+    }
+
+    #[test]
+    fn debug_reload_hands_the_classes_to_the_agent() {
+        let host = MockHost::install().with_capabilities(&[
+            "project.read",
+            "events",
+            "ide.commands",
+            "project.write",
+        ]);
+        let mut plugin = HotReload::default();
+        plugin.activate(&context()).unwrap();
+        assert!(host.subscriptions().contains(&EventKind::JavaClassesRedefined));
+
+        plugin.handle_events(
+            &[Event::Other {
+                kind: "java-classes-redefined".to_string(),
+                data: r#"{"session":"3","config":"app","classes":["com.acme.App","com.acme.App$Inner"],"error":null}"#
+                    .to_string(),
+            }],
+            &host.invocation(),
+        );
+
+        let project = host.invocation().project().expect("project");
+        let text = project.read_file(DEBUG_RELOAD_FILE).expect("request file");
+        assert!(text.starts_with("at="), "{text}");
+        assert!(text.contains("session=3\n"), "{text}");
+        assert!(text.contains("config=app\n"), "{text}");
+        assert!(text.contains("class=com.acme.App\n"), "{text}");
+        assert!(text.contains("class=com.acme.App$Inner\n"), "{text}");
+        assert!(!text.contains("error="), "{text}");
     }
 
     #[test]

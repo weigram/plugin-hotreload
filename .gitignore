@@ -16,3 +16,6 @@
 /test/fixture-structure/.openidea/
 
 __pycache__/
+
+# Packed plugin package produced by `openidea-plugin pack`
+/*.oiplugin

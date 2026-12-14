@@ -11,7 +11,7 @@ OpenIDEA 0.1.50+ 会自动加结构热更需要的 VM option，不需要手动�
 
 插件 ID：`weigram.hotreload`（社区市场 publisher `weigram`）。
 
-需要 **OpenIDEA 0.1.59**（Plugin API 1.22）。
+需要 **OpenIDEA 0.1.60**（Plugin API 1.23）。
 
 agent 的内核是 **HotSwapAgent 2.0.5**：类重定义、Spring bean/controller/AOP 重处理都由它负责；
 Mapper XML 由本插件的自研 reloader 负责（HA 的 MyBatis/MyBatis-Plus 插件被禁用，避免重复解析和代理冲突）。
@@ -272,9 +272,11 @@ OpenIDEA 内置的 MCP 服务器还会列出本插件的两个工具，外部 ag
 
 Debug 会话进行中时，agent 把**类的重定义交给 IDE 的调试器**：由 `java-debug` 自己重定义类，这样被重载类的断点仍然有效。把 **Settings › Debugger › HotSwap › Reload classes after compilation** 设成 **Always**（默认是 *Ask*），或者手动执行 **Reload Changed Classes**；触发它的是插件在保存时做的构建。Mapper XML 仍由本插件热更。
 
-想在调试时改回由 agent 重定义类，启动加 `-Dhotreload.reloadInDebug=true`（或 `HOTRELOAD_RELOAD_IN_DEBUG=1`）：类会照常热更，但被重载类的断点需要取消再勾选一次。**新增 `@Service`** 必须用这个模式：调试时只由调试器重定义类，HotSwapAgent 的 Spring 插件是暂停的，新 bean 不会被注册，断点也就不会命中。
+在 OpenIDEA **0.1.60+（Plugin API 1.23）** 上，新增 `@Service` 不再需要 `-Dhotreload.reloadInDebug=true`：IDE 自己重定义类之后会发出 `java-classes-redefined` 事件；插件把类名、session 和配置 id 写到 `.openidea/.hotreload-debug-reload`，agent 的轮询线程（`DebugReload`）再把最近两分钟内编译的 `.class` 交给 HotSwapAgent 的 component scanner，由它的调度线程处理。整个过程不会第二次重定义类，所以断点保持有效；即使某个新类 `java-debug` 根本没能重定义（它从未被加载），也能拿到 bean 定义。这需要可选的 `project.write` 权限；没有授权时插件只提示一次，热更行为与之前一致。因为请求是项目里的一个文件，同项目里任何调试中的 JVM 都可能响应；轮询只在“加载了 HotSwapAgent、处于调试、且没有开 `reloadInDebug`”的 JVM 里启动。
 
-`test/springboot-hotswap.sh` 实测（Run 模式）：新增 `@Service` 会出现在 bean 定义里；`Greeter` 改为 `new` 一个新类后能加载并返回新值，单进程。Debug 模式下同样的改动默认不生效（`state=v1`），加 `-Dhotreload.reloadInDebug=true` 才生效（`state=extra`）。
+想在调试时改回由 agent 重定义类，启动加 `-Dhotreload.reloadInDebug=true`（或 `HOTRELOAD_RELOAD_IN_DEBUG=1`）：类会照常热更，但被重载类的断点需要取消再勾选一次。
+
+`test/springboot-hotswap.sh` 实测（Run 模式）：新增 `@Service` 会出现在 bean 定义里；`Greeter` 改为 `new` 一个新类后能加载并返回新值，单进程。1.6.0 及更早的 Debug 模式下同样的改动默认不生效（`state=v1`），加 `-Dhotreload.reloadInDebug=true` 才生效（`state=extra`）；1.7.0 的上述路径目前还没有自动化 Debug 测试覆盖。
 
 ### 重新构建插件之后
 
@@ -298,7 +300,7 @@ Run / Debug 不自己起 `mvn`，而是调用 IDE 的 `run.runContext` / `run.de
 
 Spring reprocess 会重跑 `BeanDefinitionRegistryPostProcessor`，而 mybatis-spring 的 `MapperScannerConfigurer` 不能重跑第二次。HotSwapAgent 会打一整段错误堆栈；agent 现在把它换成一行说明（“MapperScannerConfigurer 不能在重载时重跑…”）。扫描器自己的两行 `WARN`（`No MyBatis mapper was found`、`Bean already defined with the same name`）来自 webapp classloader 里独立的 logback 上下文，每次重载仍可能出现一两次，但无害。
 
-`Hot Reload: Diagnose` 会列出最近一次重载的类：agent 把它们记录在 `.openidea/.hotreload-last-reload.json`（可以加进 .gitignore）；调试时由 java-debug 完成的重载也会记录，因为重定义都会经过 agent 的 transformer。
+`Hot Reload: Diagnose` 会列出最近一次重载的类：agent 把它们记录在 `.openidea/.hotreload-last-reload.json`（可以加进 .gitignore）；调试时由 java-debug 完成的重载也会记录，因为重定义都会经过 agent 的 transformer。Debug 请求文件 `.openidea/.hotreload-debug-reload` 由插件写入、agent 读取，也是运行时产物，可以一起加进 .gitignore。
 
 | 设置          | 默认                       | 说明                                                                          |
 | ----------- | ------------------------ | --------------------------------------------------------------------------- |
@@ -318,7 +320,8 @@ The marketplace lists every capability the package asks for. This plugin needs:
 - **`ide.commands` (high risk, required).** Used to invoke `build.buildModule` after a save and, for automatic builds, `toolwindow.focusEditor`. The plugin does not build shell command strings.
 - **`process:mvn` (optional).** Used only for the manual Maven fallback (`buildBackend = maven`). Automatic builds use the IDE build. The plugin does not start arbitrary programs.
 - **`clipboard` (optional).** Used only by **Hot Reload: Copy Enhanced VM Options**.
-- **`events` and `project.read` (low risk).** Used to observe saved files and read the project's build/Java configuration.
+- **`events` and `project.read` (low risk).** Used to observe saved files, receive `java-classes-redefined` (plugin API 1.23), and read the project's build/Java configuration.
+- **`project.write` (optional, high risk).** Used only to write `.openidea/.hotreload-debug-reload`, the request the agent reads after a Debug reload. Without the grant the plugin warns once and skips the new-bean registration.
 
 There is no network capability and no telemetry. The bundled HotSwapAgent 2.0.5 is GPL-2.0 and ASM 9.8 is BSD-3-Clause; see `agent/lib/README.md`.
 
@@ -536,8 +539,8 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 
 ### 需要上游（已提 issue）
 
-- [ ] **Debug 会话里的框架刷新**：`java-debug` 重定义类并且保住断点，但不会通知插件，所以新增的 `@Service` / `@Component` 不会被注册，里面的断点也不会命中。现在只能二选一。见 [#9193](https://github.com/l0ng-ai/openidea/issues/9193)
-- [ ] **IDE 忽略 `notLoaded`**：`java-debug` 会返回没能重定义的新类，但 `src/features/debugger/hotswap.ts` 只读 `changedClasses`；全新类里的断点可能一直是未校验状态。同一个 issue。
+- [x] **Debug 会话里的框架刷新**：Plugin API 1.23 / OpenIDEA 0.1.60 增加了 `java-classes-redefined` 事件；插件订阅后，1.7.0 由 agent 把刚编译的 Spring 类补注册进 bean 定义，不再重定义类，断点保持有效。见 [#9193](https://github.com/l0ng-ai/openidea/issues/9193)
+- [ ] **IDE 忽略 `notLoaded`**：`java-debug` 仍会返回没能重定义的新类，而 `src/features/debugger/hotswap.ts` 在 v0.1.60 里仍只读 `changedClasses`；全新类里的断点要等类被加载才会校验。插件的 `java-classes-redefined` 处理函数也只能拿到 `classes`，拿不到 `notLoaded`，目前靠扫描 class 文件绕过。同一个 issue。
 - [ ] **Services 菜单重复**：IDE 自己生成的 `Run '…' with Hot Reload` 和本插件的 `Hot Reload: Run/Debug` 会同时出现，没有 API 能隐藏其中一套。
 - [ ] **Maven/Gradle goal、JUnit、Tomcat、远程/容器运行目标没有 agent**：`[[contributes.javaAgents]]` 只覆盖本机的 Application / Spring Boot / JAR Application。
 
@@ -556,7 +559,7 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 
 ### 需要跟进的依赖
 
-- [ ] **HotSwapAgent 更新**：内嵌的 `agent/lib/hotswap-agent-2.0.5.jar` 已是最新发布版（2026-11-10）。2.0.6 发布后升级 jar，重跑 `test/jdk-matrix.sh` 和 `test/springboot-hotswap.sh`，并核对上游届时已发布的：静态字段/静态初始化重新初始化（`Report and reinitialize changed static fields of a redefined class`、`Remember digests of the static initializers of classes`）、bean 定义扫描器接收新类（`Offer a new class to every scanner of its base package`）、MyBatis mapper XML 重载。前两项能直接消掉上面“静态初始化”和部分“新 bean”待办。当前 2.0.5 下新 bean 扫描和属性重绑定依赖 JVM（Spring Boot 夹具在 JDK 21/25、JBR 25 上对这两项输出 `INFO`）。
+- [ ] **HotSwapAgent 更新**：内嵌的 `agent/lib/hotswap-agent-2.0.5.jar` 已是最新发布版（2026-11-10）。2.0.6 发布后升级 jar，重跑 `test/jdk-matrix.sh` 和 `test/springboot-hotswap.sh`，并核对上游届时已发布的：静态字段/静态初始化重新初始化（`Report and reinitialize changed static fields of a redefined class`、`Remember digests of the static initializers of classes`）、bean 定义扫描器接收新类（`Offer a new class to every scanner of its base package`）、MyBatis mapper XML 重载。前两项能直接消掉上面“静态初始化”和部分“新 bean”待办。当前 2.0.5 自带的新 bean 扫描和属性重绑定依赖 JVM（Spring Boot 夹具在 JDK 21/25、JBR 25 上对这两项输出 `INFO`）；1.7.0 的 Debug 路径绕开了这个差异，直接向 `ClassPathBeanRefreshCommand` 提交任务。
 
 ### 待补测试
 
@@ -594,3 +597,4 @@ agent 源码在 `agent/src/com/hotreload/agent/`：
 插件与 agent：GPL-2.0-only（见 `LICENSE`）。
 内置 ASM 9.8：BSD-3-Clause（见 `agent/lib/README.md`）。
 内置 HotSwapAgent 2.0.5：GPL-2.0（见 `agent/lib/README.md`）。
+- [ ] **MCP 工具的确认无法由调用方 agent 回答**：`weigram_hotreload__run` / `__debug` 是 `destructive`，每次调用 IDE 都会要求用户确认，外部 agent 的调用会卡在一个它无法关闭的对话框上；工具也不返回 run id，agent 即使启动了 JVM 也没法跟踪或停止它。这两点都没法从 `plugin.toml` 配置（没有“确认一次”或仍能启动的 `readOnly` 变体，插件可见的结果里也没有 run id）。需要上游提供 API；在那之前“启动进程”这一步仍然要人参与。

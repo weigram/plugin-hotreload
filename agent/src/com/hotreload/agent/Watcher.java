@@ -191,7 +191,7 @@ final class Watcher implements Runnable {
         }
     }
 
-    private static String className(Path root, Path file) {
+    static String className(Path root, Path file) {
         try {
             String relative = root.relativize(file).toString().replace(File.separatorChar, '/');
             if (!relative.endsWith(".class")) {

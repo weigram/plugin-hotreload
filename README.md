@@ -8,7 +8,7 @@ The class-redefinition and Spring engine is [HotSwapAgent 2.0.5](https://github.
 
 Plugin ID: `weigram.hotreload`
 
-Requires **OpenIDEA 0.1.59** (Plugin API 1.22).
+Requires **OpenIDEA 0.1.60** (Plugin API 1.23).
 
 ## Recommended JDK: JBR or DCEVM
 
@@ -170,8 +170,9 @@ Settings › Plugins › Install Plugin from Package File…
 | `ide.commands` | high             | Calls the IDE build action and, after automatic builds, returns focus to the editor.              |
 | `process:mvn`  | optional, high   | Manual Maven fallback when `buildBackend = maven`. Automatic builds use the IDE build.            |
 | `clipboard`    | optional, medium | Used by **Copy Enhanced VM Options**.                                                             |
-| `events`       | low              | Watches saved files.                                                                              |
+| `events`       | low              | Watches saved files and receives `java-classes-redefined` (API 1.23) from the IDE debugger.        |
 | `project.read` | low              | Reads project build and Java configuration.                                                       |
+| `project.write` | optional, high  | Writes `.openidea/.hotreload-debug-reload` (and only that file) so the agent can register Spring classes compiled during a Debug session. Without it the reload still works; only new beans are skipped. |
 
 There is no network capability and no telemetry.
 
@@ -243,9 +244,11 @@ Both are `destructive`, so OpenIDEA asks the user to confirm each call, and Rest
 
 While a Java debug session is running, the agent leaves **class** redefinition to the IDE's debugger: `java-debug` redefines the classes itself, which keeps the breakpoints of the reloaded class alive. Enable **Settings › Debugger › HotSwap › Reload classes after compilation = Always** (the default is *Ask*), or run **Reload Changed Classes** yourself; the plugin's build on save is what triggers it. Mapper XML still reloads through this plugin.
 
-To hand class redefinition back to the agent during debugging, start with `-Dhotreload.reloadInDebug=true` (or `HOTRELOAD_RELOAD_IN_DEBUG=1`): classes reload even in Debug, but a reloaded class's breakpoints must be toggled off and on again. A **new `@Service`** needs this mode: with the debugger redefining classes only, HotSwapAgent's Spring plugin is paused, so a new bean is never registered and a breakpoint in it never hits.
+On OpenIDEA **0.1.60+ (plugin API 1.23)** a new `@Service` no longer needs `-Dhotreload.reloadInDebug=true`. The IDE now emits `java-classes-redefined` after its own reload; the plugin writes the classes, session and config id to `.openidea/.hotreload-debug-reload`, and the agent's poller (`DebugReload`) hands the `.class` files compiled in the last two minutes to HotSwapAgent's component scanner on its scheduler thread. Nothing is redefined a second time, so breakpoints stay valid, and a class java-debug could not redefine (it was never loaded) still gets its bean definition. This needs the optional `project.write` grant; without it the plugin logs one warning and the reload behaves as before. Because the request is a file in the project, any debug JVM of the project may react to it; the poller starts only for a JVM that has HotSwapAgent, is debugging, and is not in `reloadInDebug` mode.
 
-Measured with `test/springboot-hotswap.sh` (Run mode): a new `@Service` appears in the bean definitions, and a class that `Greeter` starts to `new` is loaded and returns its value — one process. In Debug mode the same change is not applied by default (`state=v1`) and is applied with `-Dhotreload.reloadInDebug=true` (`state=extra`).
+To hand class redefinition back to the agent during debugging, start with `-Dhotreload.reloadInDebug=true` (or `HOTRELOAD_RELOAD_IN_DEBUG=1`): classes reload even in Debug, but a reloaded class's breakpoints must be toggled off and on again.
+
+Measured with `test/springboot-hotswap.sh` (Run mode): a new `@Service` appears in the bean definitions, and a class that `Greeter` starts to `new` is loaded and returns its value — one process. Under 1.6.0 and earlier, in Debug mode the same change was not applied by default (`state=v1`) and required `-Dhotreload.reloadInDebug=true` (`state=extra`); the 1.7.0 pathway above is not yet covered by an automated Debug test.
 
 ### After rebuilding the plugin
 
@@ -257,7 +260,7 @@ The IDE pins an approved `java.agent` to the agent jar's SHA-256. Rebuilding wit
 
 A Spring reprocess re-runs `BeanDefinitionRegistryPostProcessor`s, and mybatis-spring's `MapperScannerConfigurer` cannot run a second time. HotSwapAgent logs that as an error with a stack trace; the agent replaces it with one line ("MapperScannerConfigurer 不能在重载时重跑…"). The scanner's own two `WARN` lines (`No MyBatis mapper was found`, `Bean already defined with the same name`) still come from the web application's separate logback context and can appear a couple of times per reload; they are harmless.
 
-`Hot Reload: Diagnose` lists the classes of the last reload. The agent records them in `.openidea/.hotreload-last-reload.json` (safe to gitignore); a reload done by the IDE's debugger (java-debug) is recorded too, because every redefinition passes through the agent's transformer.
+`Hot Reload: Diagnose` lists the classes of the last reload. The agent records them in `.openidea/.hotreload-last-reload.json` (safe to gitignore); a reload done by the IDE's debugger (java-debug) is recorded too, because every redefinition passes through the agent's transformer. The Debug request file `.openidea/.hotreload-debug-reload` is written by the plugin and read by the agent; it is a runtime artifact and also safe to gitignore.
 
 - Do **not** add a second external `hotswap-agent-2.0.5.jar` or `-XX:HotswapAgent=external`.
 - Do **not** add `--add-opens` for the application; the agent opens the required JDK packages.
@@ -401,10 +404,11 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 
 ### Needs upstream (issues filed)
 
-- [ ] **Framework refresh inside a Debug session** — `java-debug` redefines classes and keeps breakpoints, but a plugin is not told, so a new `@Service`/`@Component` is never registered and a breakpoint in it never hits. Today it is either breakpoints or Spring refresh. [#9193](https://github.com/l0ng-ai/openidea/issues/9193)
-- [ ] **`notLoaded` classes are ignored by the IDE** — `java-debug` returns the new classes it could not redefine, `src/features/debugger/hotswap.ts` only reads `changedClasses`; a breakpoint in a brand-new class can stay unverified. Same issue.
+- [x] **Framework refresh inside a Debug session** — plugin API 1.23 / OpenIDEA 0.1.60 added the `java-classes-redefined` event; the plugin subscribes and 1.7.0 registers the newly compiled Spring classes through the agent without redefining anything, so breakpoints stay valid. [#9193](https://github.com/l0ng-ai/openidea/issues/9193)
+- [ ] **`notLoaded` classes are ignored by the IDE** — `java-debug` returns the new classes it could not redefine, `src/features/debugger/hotswap.ts` still reads only `changedClasses` (checked at v0.1.60), so a breakpoint in a brand-new class can stay unverified until the class is loaded. The plugin's `java-classes-redefined` handler only sees `classes`, not `notLoaded`; the class file scan is the workaround. Same issue.
 - [ ] **Services menu duplication** — the IDE's own `Run '…' with Hot Reload` entries and this plugin's `Hot Reload: Run/Debug` entries both appear; no API to hide either.
 - [ ] **No agent on Maven/Gradle goal, JUnit, Tomcat, remote/container run targets** — `[[contributes.javaAgents]]` only covers Application / Spring Boot / JAR Application on a local machine.
+- [ ] **MCP tool confirmation cannot be answered by the calling agent** — `weigram_hotreload__run` / `__debug` are `destructive`, so OpenIDEA asks the user for every call and the agent's call blocks on a dialog no external agent can dismiss; the tools also return no run id, so an agent that started the JVM cannot follow or stop it. Neither is configurable from `plugin.toml` (no "confirm once" / `readOnly` variant that still launches, no run id in any plugin-visible result). Blocked on the plugin API; until then the loop stays human-in-the-loop for process start.
 
 ### JVM limits (cannot be fixed here)
 
@@ -421,7 +425,7 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 
 ### Dependencies to follow
 
-- [ ] **HotSwapAgent updates** — bundled `agent/lib/hotswap-agent-2.0.5.jar` is the latest release (2026-11-10). When 2.0.6 ships, bump the jar, rerun `test/jdk-matrix.sh` + `test/springboot-hotswap.sh`, and check upstream's then-released work: static-initializer reinitialization (`Report and reinitialize changed static fields of a redefined class`, `Remember digests of the static initializers of classes`), new-class scanning for bean-definition scanners (`Offer a new class to every scanner of its base package`), and the MyBatis mapper-XML reloads. The first two would close the "static initializers" and part of the "new bean" items above. On the bundled 2.0.5 the new-bean scan and the property rebind are JVM-dependent (the Spring Boot fixture reports `INFO` for them on JDK 21/25 and JBR 25).
+- [ ] **HotSwapAgent updates** — bundled `agent/lib/hotswap-agent-2.0.5.jar` is the latest release (2026-11-10). When 2.0.6 ships, bump the jar, rerun `test/jdk-matrix.sh` + `test/springboot-hotswap.sh`, and check upstream's then-released work: static-initializer reinitialization (`Report and reinitialize changed static fields of a redefined class`, `Remember digests of the static initializers of classes`), new-class scanning for bean-definition scanners (`Offer a new class to every scanner of its base package`), and the MyBatis mapper-XML reloads. The first two would close the "static initializers" and part of the "new bean" items above. On the bundled 2.0.5 the new-bean scan and the property rebind are JVM-dependent (the Spring Boot fixture reports `INFO` for them on JDK 21/25 and JBR 25); the 1.7.0 Debug path bypasses that by scheduling `ClassPathBeanRefreshCommand` itself.
 
 ### Test coverage to add
 
