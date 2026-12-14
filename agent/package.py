@@ -112,6 +112,15 @@ def main():
         properties.compress_type = zipfile.ZIP_DEFLATED
         archive.writestr(properties, HOTSWAP_PROPERTIES.encode("utf-8"))
 
+        # The licence and notice texts of the bundled libraries; the same
+        # NOTICE is also at the top level of the signed package.
+        notice_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "NOTICE")
+        with open(notice_path, "rb") as handle:
+            notice = handle.read()
+        notice_info = zipfile.ZipInfo("META-INF/NOTICE.txt", date_time=FIXED_TIME)
+        notice_info.compress_type = zipfile.ZIP_DEFLATED
+        archive.writestr(notice_info, notice)
+
         for name in sorted(merged):
             info = zipfile.ZipInfo(name, date_time=FIXED_TIME)
             info.compress_type = zipfile.ZIP_DEFLATED
@@ -126,11 +135,12 @@ def main():
         assert "org/hotswap/agent/HotswapAgent.class" in names
         assert "org/hotswap/agent/plugin/spring/SpringPlugin.class" in names
         assert "hotswap-agent.properties" in names
+        assert "META-INF/NOTICE.txt" in names
         manifest = archive.read("META-INF/MANIFEST.MF").decode("utf-8")
         assert "Premain-Class: com.hotreload.agent.HotReloadPremain" in manifest
     print(
         "packaged %s (%d entries, %d bytes)"
-        % (output, len(merged) + 2, os.path.getsize(output))
+        % (output, len(merged) + 3, os.path.getsize(output))
     )
 
 

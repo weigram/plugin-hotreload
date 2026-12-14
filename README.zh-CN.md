@@ -543,6 +543,7 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 - [ ] **IDE 忽略 `notLoaded`**：`java-debug` 仍会返回没能重定义的新类，而 `src/features/debugger/hotswap.ts` 在 v0.1.60 里仍只读 `changedClasses`；全新类里的断点要等类被加载才会校验。插件的 `java-classes-redefined` 处理函数也只能拿到 `classes`，拿不到 `notLoaded`，目前靠扫描 class 文件绕过。同一个 issue。
 - [ ] **Services 菜单重复**：IDE 自己生成的 `Run '…' with Hot Reload` 和本插件的 `Hot Reload: Run/Debug` 会同时出现，没有 API 能隐藏其中一套。
 - [ ] **Maven/Gradle goal、JUnit、Tomcat、远程/容器运行目标没有 agent**：`[[contributes.javaAgents]]` 只覆盖本机的 Application / Spring Boot / JAR Application。
+- [ ] **MCP 工具的确认无法由调用方 agent 回答**：`weigram_hotreload__run` / `__debug` 是 `destructive`，每次调用 IDE 都会要求用户确认，外部 agent 的调用会卡在一个它无法关闭的对话框上；工具也不返回 run id，agent 即使启动了 JVM 也没法跟踪或停止它。这两点都没法从 `plugin.toml` 配置（没有“确认一次”或仍能启动的 `readOnly` 变体，插件可见的结果里也没有 run id）。需要上游提供 API；在那之前“启动进程”这一步仍然要人参与。
 
 ### JVM 限制（插件改不了）
 
@@ -597,4 +598,4 @@ agent 源码在 `agent/src/com/hotreload/agent/`：
 插件与 agent：GPL-2.0-only（见 `LICENSE`）。
 内置 ASM 9.8：BSD-3-Clause（见 `agent/lib/README.md`）。
 内置 HotSwapAgent 2.0.5：GPL-2.0（见 `agent/lib/README.md`）。
-- [ ] **MCP 工具的确认无法由调用方 agent 回答**：`weigram_hotreload__run` / `__debug` 是 `destructive`，每次调用 IDE 都会要求用户确认，外部 agent 的调用会卡在一个它无法关闭的对话框上；工具也不返回 run id，agent 即使启动了 JVM 也没法跟踪或停止它。这两点都没法从 `plugin.toml` 配置（没有“确认一次”或仍能启动的 `readOnly` 变体，插件可见的结果里也没有 run id）。需要上游提供 API；在那之前“启动进程”这一步仍然要人参与。
+Wasm 使用 Apache-2.0 的 OpenIDEA 插件 SDK 构建（见 `NOTICE`）。

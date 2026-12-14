@@ -5,7 +5,8 @@ agent's class-file transformer to inject one call into
 `Configuration.addMappedStatement`. It is bundled into
 `agent/hotreload-agent.jar` so the agent is a single self-contained jar.
 
-The jar is unmodified; the upstream license is reproduced here:
+The jar is unmodified; the upstream license is reproduced here (also in the
+package `NOTICE` and in the agent jar as `META-INF/NOTICE.txt`):
 
 ```text
 Copyright (c) 2000-2011 INRIA, France Telecom

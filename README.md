@@ -440,4 +440,4 @@ openidea-plugin check
 
 Builds require Rust with the `wasm32-wasip2` target, `openidea-plugin` from OpenIDEA 0.1.50+ (Plugin API 1.14), JDK 9+ for the agent, and Python 3.
 
-License: GPL-2.0-only. Bundled [HotSwapAgent 2.0.5](https://github.com/HotswapProjects/HotswapAgent) is GPL-2.0; ASM 9.8 is BSD-3-Clause. See `LICENSE` and `agent/lib/README.md`.
+License: GPL-2.0-only. Bundled [HotSwapAgent 2.0.5](https://github.com/HotswapProjects/HotswapAgent) is GPL-2.0; ASM 9.8 is BSD-3-Clause; the Wasm is built with the Apache-2.0 OpenIDEA plugin SDK. See `LICENSE`, `NOTICE` and `agent/lib/README.md`.
