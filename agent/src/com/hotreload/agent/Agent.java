@@ -78,6 +78,7 @@ final class Agent {
             // Stop HA's Spring plugin from parsing MyBatis mapper XML as a
             // Spring bean-definition file; our XML reloader handles it.
             instrumentation.addTransformer(new HotswapSpringPatch(), false);
+            instrumentation.addTransformer(new SpringContextPatch(), false);
         } catch (Throwable failure) {
             Log.error("cannot register the agent transformers", failure);
         }
@@ -214,7 +215,7 @@ final class Agent {
         } catch (Throwable ignored) {
             // fall through
         }
-        return "1.6.0";
+        return "1.8.0";
     }
 
     private static boolean isJetBrainsRuntime() {

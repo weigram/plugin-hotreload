@@ -8,7 +8,7 @@ The class-redefinition and Spring engine is [HotSwapAgent 2.0.5](https://github.
 
 Plugin ID: `weigram.hotreload`
 
-Requires **OpenIDEA 0.1.60** (Plugin API 1.23).
+Requires **OpenIDEA 0.1.61** (Plugin API 1.24).
 
 ## Recommended JDK: JBR or DCEVM
 
@@ -357,7 +357,7 @@ DCEVM 8u282 and 11.0.15+1 are macOS x86_64 builds; they were run on Apple Silico
 | `test/e2e.sh` | Plain MyBatis mapper XML reload and method-body redefinition | JDK 8+ |
 | `test/multimodule.sh` | A→B Maven reactor: both output directories watched; recompiling B alone updates A, then A itself is redefined; one process | JDK 8+, Maven |
 | `test/mybatis-plus-xml.sh` | MyBatis-Plus `selectList` survives a resultMap-only XML reload; the XML statement then reloads `XML1` → `XML2` | JDK 8+, Maven |
-| `test/springboot-hotswap.sh` | Spring Boot + MyBatis-Plus in one app: injected `selectList`, mapper XML `XML1`→`XML2`, `@ConfigurationProperties` rebinding, a new `@Service`, a new class used by an existing class, and the obsolete-frame warning — one process (run by `jdk-matrix.sh` on JDK 17+). The property rebind and the new-bean scan go through HotSwapAgent's Spring plugin and report `INFO` instead of failing on a JVM where it does not apply. | JDK 17+, Maven |
+| `test/springboot-hotswap.sh` | Spring Boot + MyBatis-Plus in one app: injected `selectList`, mapper XML `XML1`→`XML2`, `@Value` field reload, `@ConfigurationProperties` rebinding, a new `@Service`, a new class used by an existing class, and the obsolete-frame warning — one process (run by `jdk-matrix.sh` on JDK 17+). `@Value` fields are written back by the agent from the changed `application.properties` (yml is not covered); the `@ConfigurationProperties` rebind and the new-bean scan go through HotSwapAgent's Spring plugin and report `INFO` instead of failing on a JVM where it does not apply. | JDK 17+, Maven |
 | `test/structure.sh` | Structural-change matrix in isolated JVMs | JBR; the script adds `-XX:+AllowEnhancedClassRedefinition` |
 | `test/reloader-regression.sh` | Deferred mapper XML error rollback, per-`Configuration` targeting, injected BaseMapper statement preservation | JDK 8+ |
 | `test/capability.sh` | Per-operation probe, one fresh JVM per case | JDK, JBR, or DCEVM |
@@ -405,7 +405,7 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 ### Needs upstream (issues filed)
 
 - [x] **Framework refresh inside a Debug session** — plugin API 1.23 / OpenIDEA 0.1.60 added the `java-classes-redefined` event; the plugin subscribes and 1.7.0 registers the newly compiled Spring classes through the agent without redefining anything, so breakpoints stay valid. [#9193](https://github.com/l0ng-ai/openidea/issues/9193)
-- [ ] **`notLoaded` classes are ignored by the IDE** — `java-debug` returns the new classes it could not redefine, `src/features/debugger/hotswap.ts` still reads only `changedClasses` (checked at v0.1.60), so a breakpoint in a brand-new class can stay unverified until the class is loaded. The plugin's `java-classes-redefined` handler only sees `classes`, not `notLoaded`; the class file scan is the workaround. Same issue.
+- [ ] **`notLoaded` classes are ignored by the IDE** — `java-debug` returns the new classes it could not redefine, `src/features/debugger/hotswap.ts` still reads only `changedClasses` (checked at v0.1.61), so a breakpoint in a brand-new class can stay unverified until the class is loaded. The plugin's `java-classes-redefined` handler only sees `classes`, not `notLoaded`; the class file scan is the workaround. Same issue.
 - [ ] **Services menu duplication** — the IDE's own `Run '…' with Hot Reload` entries and this plugin's `Hot Reload: Run/Debug` entries both appear; no API to hide either.
 - [ ] **No agent on Maven/Gradle goal, JUnit, Tomcat, remote/container run targets** — `[[contributes.javaAgents]]` only covers Application / Spring Boot / JAR Application on a local machine.
 - [ ] **MCP tool confirmation cannot be answered by the calling agent** — `weigram_hotreload__run` / `__debug` are `destructive`, so OpenIDEA asks the user for every call and the agent's call blocks on a dialog no external agent can dismiss; the tools also return no run id, so an agent that started the JVM cannot follow or stop it. Neither is configurable from `plugin.toml` (no "confirm once" / `readOnly` variant that still launches, no run id in any plugin-visible result). Blocked on the plugin API; until then the loop stays human-in-the-loop for process start.
@@ -421,6 +421,7 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 
 - [ ] **Gutter temporary configurations** — `.run/*.run.xml` and `.idea/runConfigurations` are imported by the IDE and saved, so the editor entry works for them; a configuration created by a single gutter run stays temporary and has no id the plugin can start. Needs an IDE API to run the active temporary configuration.
 - [ ] **Mapper scanner warnings on a reload** — the two `ClassPathMapperScanner` WARN lines still appear (the webapp classloader has its own logback context, so a level change from the agent does not reach it). The error stack trace is already filtered.
+- [ ] **`@Value` from `application.yml`** — only `.properties` is re-read and re-injected; a yml change relies on HA's property reload, which does not rebind fields on every JVM.
 - [ ] **Spring XML (`applicationContext.xml`)** is deliberately not hot-reloaded (HA's resource listener is off so mapper XML is not parsed as bean definitions); keep it documented as restart-only.
 
 ### Dependencies to follow

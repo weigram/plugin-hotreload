@@ -101,6 +101,23 @@ else
   result "RESULT|springboot-configuration-properties-rebind|INFO|HA did not rebind on this JVM: $(get /props)"
 fi
 
+echo "== reload an @Value field =="
+if wait_text /value "url1" 10; then
+  python3 - "$CLASSES/application.properties" <<'PYURL'
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+path.write_text(path.read_text().replace("demo.upload-url=url1", "demo.upload-url=url2"))
+PYURL
+  if wait_text /value "url2" 15; then
+    result "RESULT|springboot-value-reload|PASS|"
+  else
+    result "RESULT|springboot-value-reload|FAIL|still $(get /value)"
+  fi
+else
+  result "RESULT|springboot-value-reload|FAIL|initial $(get /value)"
+fi
+
 echo "== new @Service =="
 cat > "$SRC/AlphaService.java" <<'JAVA'
 package demo.springboot;

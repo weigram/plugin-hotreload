@@ -37,6 +37,7 @@ final class Watcher implements Runnable {
     private final Map<Path, FileState> known = new HashMap<Path, FileState>();
     private final Map<Path, FileState> pending = new HashMap<Path, FileState>();
     private List<Path> directories = Collections.emptyList();
+    private final Map<Path, Long> configurationSeen = new HashMap<Path, Long>();
     private boolean initializing = true;
     private boolean emptyWarningShown;
     private long lastDiscovery;
@@ -125,7 +126,12 @@ final class Watcher implements Runnable {
                         }
                         seen.add(file);
                         if (configuration) {
-                                            return FileVisitResult.CONTINUE;
+                            long modified = attrs.lastModifiedTime().toMillis();
+                            Long previous = configurationSeen.put(file, Long.valueOf(modified));
+                            if (previous != null && previous.longValue() != modified) {
+                                ValueRefresher.schedule(file);
+                            }
+                            return FileVisitResult.CONTINUE;
                         }
                         consider(root, file);
                         return FileVisitResult.CONTINUE;

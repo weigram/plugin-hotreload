@@ -11,7 +11,7 @@ OpenIDEA 0.1.50+ 会自动加结构热更需要的 VM option，不需要手动�
 
 插件 ID：`weigram.hotreload`（社区市场 publisher `weigram`）。
 
-需要 **OpenIDEA 0.1.60**（Plugin API 1.23）。
+需要 **OpenIDEA 0.1.61**（Plugin API 1.24）。
 
 agent 的内核是 **HotSwapAgent 2.0.5**：类重定义、Spring bean/controller/AOP 重处理都由它负责；
 Mapper XML 由本插件的自研 reloader 负责（HA 的 MyBatis/MyBatis-Plus 插件被禁用，避免重复解析和代理冲突）。
@@ -416,7 +416,7 @@ DCEVM 8u282 / 11.0.15+1 均为 macOS x86_64 构建，本机是 Apple Silicon，�
 - **Spring bean / controller / AOP** 由 HA 2.0.5 的 Spring 插件 reprocess；实测新增 `@GetMapping` 后直接返回 200，不需要重启。
 - **Spring XML 配置（`applicationContext.xml`）不热更**：为了保证 mapper XML 不被 HA 当成 Spring bean 定义解析，agent 关闭了 HA 的 `registerResourceListeners`。Java Config / Spring Boot 项目不受影响。
 - **MyBatis / MyBatis-Plus 的 HA 插件关闭**：mapper XML 由自研 reloader 处理；mapper 接口本身的增删方法走 HA 类重定义，但 MyBatis 的 mapper 注册是否刷新未单独回归。
-- `@Value` / `@ConfigurationProperties` 的重新绑定由 HA 的 Spring 插件尝试处理，未单独回归；新增 Bean 定义通常仍建议重启。
+- **`@Value` 字段**：`application.properties` 变化后，agent 直接用改后的文件重新解析 `${…}` 并写回运行中的单例（实测立即生效，不需要重启；yml 暂不支持，走 HA 的原有路径）；`@ConfigurationProperties` 由 HA 的 Spring 插件重绑定，在部分 JVM 上不生效（夹具标 `INFO`）。
 - IDE 的 `javaAgents` 不覆盖 Maven/Gradle goal、JUnit、Tomcat、远程 JVM；这些启动方式如果确实需要，得自己加 `-javaagent`。
 
 ### 运行这些能力测试
@@ -458,7 +458,7 @@ agent 启动时会打印 `watching N class directories`。如果没有这一行�
 | `test/e2e.sh` | 普通 MyBatis 的 Mapper XML 刷新 + 方法体重定义 | JDK 8+ |
 | `test/multimodule.sh` | A→B Maven 多模块：两个输出目录都被监听；只重编译 B 时 A 看到 B 的新方法体；随后 A 自身也能重定义；进程不重启 | JDK 8+、Maven |
 | `test/mybatis-plus-xml.sh` | MyBatis-Plus 注入的 `selectList` 在 resultMap-only XML 刷新后仍存在；XML 语句随后从 `XML1` 刷到 `XML2` | JDK 8+、Maven |
-| `test/springboot-hotswap.sh` | 同一个 Spring Boot + MyBatis-Plus 应用：注入的 `selectList`、mapper XML `XML1`→`XML2`、`@ConfigurationProperties` 重绑定、新增 `@Service`、已有类 `new` 新类、旧栈帧提示；单进程（`jdk-matrix.sh` 在 JDK 17+ 自动运行）。属性重绑定和新 bean 扫描走 HotSwapAgent 的 Spring 插件，在不适用的 JVM 上输出 `INFO` 而不算失败。 | JDK 17+、Maven |
+| `test/springboot-hotswap.sh` | 同一个 Spring Boot + MyBatis-Plus 应用：注入的 `selectList`、mapper XML `XML1`→`XML2`、`@Value` 字段重载、`@ConfigurationProperties` 重绑定、新增 `@Service`、已有类 `new` 新类、旧栈帧提示；单进程（`jdk-matrix.sh` 在 JDK 17+ 自动运行）。`@Value` 由 agent 写回，`@ConfigurationProperties` 和 new-bean 扫描走 HotSwapAgent，在不适用的 JVM 上输出 `INFO` 而不算失败。 | JDK 17+、Maven |
 | `test/structure.sh` | 结构变更矩阵，每个 case 独立 JVM | JBR；脚本自动加 `-XX:+AllowEnhancedClassRedefinition` |
 | `test/reloader-regression.sh` | Mapper XML 延迟解析错误回滚、按 `Configuration` 定向刷新、保留注入的 BaseMapper 语句 | JDK 8+ |
 | `test/capability.sh` | 按操作类型逐个探测，每个 case 新 JVM | JDK、JBR 或 DCEVM |
@@ -540,7 +540,7 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 ### 需要上游（已提 issue）
 
 - [x] **Debug 会话里的框架刷新**：Plugin API 1.23 / OpenIDEA 0.1.60 增加了 `java-classes-redefined` 事件；插件订阅后，1.7.0 由 agent 把刚编译的 Spring 类补注册进 bean 定义，不再重定义类，断点保持有效。见 [#9193](https://github.com/l0ng-ai/openidea/issues/9193)
-- [ ] **IDE 忽略 `notLoaded`**：`java-debug` 仍会返回没能重定义的新类，而 `src/features/debugger/hotswap.ts` 在 v0.1.60 里仍只读 `changedClasses`；全新类里的断点要等类被加载才会校验。插件的 `java-classes-redefined` 处理函数也只能拿到 `classes`，拿不到 `notLoaded`，目前靠扫描 class 文件绕过。同一个 issue。
+- [ ] **IDE 忽略 `notLoaded`**：`java-debug` 仍会返回没能重定义的新类，而 `src/features/debugger/hotswap.ts` 在 v0.1.61 里仍只读 `changedClasses`；全新类里的断点要等类被加载才会校验。插件的 `java-classes-redefined` 处理函数也只能拿到 `classes`，拿不到 `notLoaded`，目前靠扫描 class 文件绕过。同一个 issue。
 - [ ] **Services 菜单重复**：IDE 自己生成的 `Run '…' with Hot Reload` 和本插件的 `Hot Reload: Run/Debug` 会同时出现，没有 API 能隐藏其中一套。
 - [ ] **Maven/Gradle goal、JUnit、Tomcat、远程/容器运行目标没有 agent**：`[[contributes.javaAgents]]` 只覆盖本机的 Application / Spring Boot / JAR Application。
 - [ ] **MCP 工具的确认无法由调用方 agent 回答**：`weigram_hotreload__run` / `__debug` 是 `destructive`，每次调用 IDE 都会要求用户确认，外部 agent 的调用会卡在一个它无法关闭的对话框上；工具也不返回 run id，agent 即使启动了 JVM 也没法跟踪或停止它。这两点都没法从 `plugin.toml` 配置（没有“确认一次”或仍能启动的 `readOnly` 变体，插件可见的结果里也没有 run id）。需要上游提供 API；在那之前“启动进程”这一步仍然要人参与。
@@ -556,6 +556,7 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 
 - [ ] **gutter 临时配置**：`.run/*.run.xml`、`.idea/runConfigurations` 会被 IDE 导入并保存，编辑器入口对它们有效；只跑一次的 gutter 临时配置不会写进 run.toml，也没有插件能用的 id。需要 IDE 提供“运行当前临时配置”的 API。
 - [ ] **重载时的 Mapper 扫描告警**：`ClassPathMapperScanner` 的两行 WARN 仍会出现（webapp classloader 有独立的 logback 上下文，agent 改级别到不了那里）。错误堆栈已经过滤。
+- [ ] **`application.yml` 里的 `@Value`**：目前只重新读取 `.properties` 并写回字段；yml 变化仍依赖 HA 的属性重载，在部分 JVM 上不会重新绑定。
 - [ ] **Spring XML（`applicationContext.xml`）** 故意不热更（关闭 HA 资源监听，避免 mapper XML 被当 bean 定义解析），保持“只能重启”的说明。
 
 ### 需要跟进的依赖

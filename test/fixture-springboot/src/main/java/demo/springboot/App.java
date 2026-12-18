@@ -22,6 +22,8 @@ public class App {
     private PointMapper pointMapper;
     @Autowired
     private AppProps props;
+    @Autowired
+    private ValueHolder valueHolder;
 
     public static void main(String[] args) {
         SpringApplication.run(App.class, args);
@@ -65,6 +67,12 @@ public class App {
     @GetMapping("/hold")
     public String hold() throws InterruptedException {
         return new Slow().hold();
+    }
+
+    /** @Value field: must be re-injected when the configuration changes. */
+    @GetMapping("/value")
+    public String value() {
+        return valueHolder.getFilepath();
     }
 
     /** @ConfigurationProperties value, rebound when the properties change. */
