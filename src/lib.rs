@@ -109,7 +109,8 @@ impl McpProvider for HotReload {
             other => return Err(Error::NotFound(format!("MCP tool {other}"))),
         };
         let config = mcp_config(ctx, arguments)?;
-        self.run_executor(Some(&config.id), debug)?;
+        self.run_executor(Some(&config.id), debug)
+            .map_err(executor_error_from_a_tool)?;
         Ok(serde_json::json!({
             "started": true,
             "tool": tool,
@@ -122,6 +123,20 @@ impl McpProvider for HotReload {
         })
         .to_string())
     }
+}
+
+/// A tool call is not a command: until openidea#13042 / PR #13042 the command
+/// runner refused `pluginExecutor.<id>.run` from a tool with "can only ask the
+/// user from a command or event". Say which IDE is needed instead of repeating
+/// that internal error. Everything else is passed through unchanged.
+fn executor_error_from_a_tool(error: Error) -> Error {
+    let text = error.to_string();
+    if text.contains("can only ask the user") {
+        return Error::Failed(format!(
+            "OpenIDEA 0.1.63 或更新版本才能从 MCP 工具启动 executor（已确认的 destructive 工具可以运行本插件自己的 Run / Debug）。原始错误：{error}"
+        ));
+    }
+    error
 }
 
 impl HotReload {
@@ -1383,6 +1398,35 @@ target = \"ssh:build-host\"
 
         let bad_tool = plugin.call("compile", "{}", &host.invocation()).unwrap_err();
         assert!(matches!(bad_tool, Error::NotFound(_)), "{bad_tool}");
+    }
+
+    #[test]
+    fn declares_the_two_mcp_tools() {
+        let manifest = include_str!("../plugin.toml");
+        assert_eq!(manifest.matches("[[contributes.mcpTools]]").count(), 2);
+        assert!(manifest.contains("name = \"run\""));
+        assert!(manifest.contains("name = \"debug\""));
+        assert!(manifest.contains("inputSchema = \"run.schema.json\""));
+        assert_eq!(manifest.matches("destructive = true").count(), 2);
+    }
+
+    #[test]
+    fn mcp_run_names_the_ide_version_when_a_tool_cannot_start_the_executor() {
+        let host = launch_host();
+        for id in ["pluginExecutor.weigram.hotreload.run", "pluginExecutor.hotreload.run"] {
+            host.on_command(id, |_| {
+                Err(Error::Invalid("can only ask the user from a command or event".into()))
+            });
+        }
+
+        let mut plugin = HotReload::default();
+        plugin.activate(&context()).unwrap();
+        let error = plugin
+            .call("run", r#"{"configurationName":"App"}"#, &host.invocation())
+            .unwrap_err();
+        let text = error.to_string();
+        assert!(text.contains("0.1.63"), "{text}");
+        assert!(text.contains("can only ask the user"), "{text}");
     }
 
     #[test]

@@ -266,7 +266,7 @@ OpenIDEA 内置的 MCP 服务器还会列出本插件的两个工具，外部 ag
 | `weigram_hotreload__run` | `.openidea/run.toml` 里的 `configurationId` 或 `configurationName`，或已保存配置的主类源文件 `filePath`（`line` 可选） | `Hot Reload: Run Current File` / `Hot Reload: Run` |
 | `weigram_hotreload__debug` | 同上 | `Hot Reload: Debug Current File` / `Hot Reload: Debug` |
 
-两个工具都是 `destructive`：每次调用 IDE 会请用户确认，Restricted Mode 下不显示。它们走和菜单相同的 executor，JVM 会带 agent 和 `-XX:+AllowEnhancedClassRedefinition`；返回启动的配置（`started`、`configurationId`、`configurationName`、`mainClass`、`module`）。不返回 runId——executor 动作的结果没有暴露给插件——请在 Run/Debug 工具窗口里跟进进程。程序参数、VM options 和 JDK 都取自已保存的运行配置，工具不覆盖它们。没保存过配置的主类不能用这两个工具启动，先按上面的方法在 gutter 跑一次并保存配置。
+两个工具都是 `destructive`：每次调用 IDE 会请用户确认（开启 `mcpServer.runWithoutConfirmation` 时跳过），Restricted Mode 下不显示。从 MCP 工具启动需要 **OpenIDEA 0.1.63+**（包含 openidea#8549 / PR #13042）：确认后的工具调用可以运行本插件自己的 executor。更旧的 IDE 会返回 `invalid: can only ask the user from a command or event`，插件会把它换成“需要哪个版本”的提示。它们走和菜单相同的 executor，JVM 会带 agent 和 `-XX:+AllowEnhancedClassRedefinition`；返回启动的配置（`started`、`configurationId`、`configurationName`、`mainClass`、`module`）。不返回 runId——executor 动作的结果没有暴露给插件——请在 Run/Debug 工具窗口里跟进进程。程序参数、VM options 和 JDK 都取自已保存的运行配置，工具不覆盖它们。没保存过配置的主类不能用这两个工具启动，先按上面的方法在 gutter 跑一次并保存配置。
 
 ### 调试与断点
 
@@ -543,7 +543,7 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 - [ ] **IDE 忽略 `notLoaded`**：`java-debug` 仍会返回没能重定义的新类，而 `src/features/debugger/hotswap.ts` 在 v0.1.62 里仍只读 `changedClasses`；全新类里的断点要等类被加载才会校验。插件的 `java-classes-redefined` 处理函数也只能拿到 `classes`，拿不到 `notLoaded`，目前靠扫描 class 文件绕过。同一个 issue。
 - [ ] **Services 菜单重复**：IDE 自己生成的 `Run '…' with Hot Reload` 和本插件的 `Hot Reload: Run/Debug` 会同时出现，没有 API 能隐藏其中一套。
 - [ ] **Maven/Gradle goal、JUnit、Tomcat、远程/容器运行目标没有 agent**：`[[contributes.javaAgents]]` 只覆盖本机的 Application / Spring Boot / JAR Application。
-- [ ] **MCP 工具的确认无法由调用方 agent 回答**：`weigram_hotreload__run` / `__debug` 是 `destructive`，每次调用 IDE 都会要求用户确认，外部 agent 的调用会卡在一个它无法关闭的对话框上；工具也不返回 run id，agent 即使启动了 JVM 也没法跟踪或停止它。这两点都没法从 `plugin.toml` 配置（没有“确认一次”或仍能启动的 `readOnly` 变体，插件可见的结果里也没有 run id）。需要上游提供 API；在那之前“启动进程”这一步仍然要人参与。
+- [x] **MCP 工具不能启动插件的 executor**：openidea#8549 / PR #13042 之后（0.1.63 起），用户确认过的 `destructive` 工具可以运行本插件自己的 `pluginExecutor.<id>.run|.debug`，所以重新声明了 `weigram_hotreload__run` / `__debug`（1.11.0）。仍未解决：工具结果不是 run id；确认框只显示工具描述、看不到参数；启动前的任务计入工具 5 秒预算；IDE 拒绝启动时工具仍返回成功。
 
 ### JVM 限制（插件改不了）
 
