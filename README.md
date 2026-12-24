@@ -8,7 +8,7 @@ The class-redefinition and Spring engine is [HotSwapAgent 2.0.5](https://github.
 
 Plugin ID: `weigram.hotreload`
 
-Requires **OpenIDEA 0.1.61** (Plugin API 1.24).
+Requires **OpenIDEA 0.1.62** (Plugin API 1.25).
 
 ## Recommended JDK: JBR or DCEVM
 
@@ -405,7 +405,7 @@ Grouped by what can move them forward. Checked items are dropped from here once 
 ### Needs upstream (issues filed)
 
 - [x] **Framework refresh inside a Debug session** — plugin API 1.23 / OpenIDEA 0.1.60 added the `java-classes-redefined` event; the plugin subscribes and 1.7.0 registers the newly compiled Spring classes through the agent without redefining anything, so breakpoints stay valid. [#9193](https://github.com/l0ng-ai/openidea/issues/9193)
-- [ ] **`notLoaded` classes are ignored by the IDE** — `java-debug` returns the new classes it could not redefine, `src/features/debugger/hotswap.ts` still reads only `changedClasses` (checked at v0.1.61), so a breakpoint in a brand-new class can stay unverified until the class is loaded. The plugin's `java-classes-redefined` handler only sees `classes`, not `notLoaded`; the class file scan is the workaround. Same issue.
+- [ ] **`notLoaded` classes are ignored by the IDE** — `java-debug` returns the new classes it could not redefine, `src/features/debugger/hotswap.ts` still reads only `changedClasses` (checked at v0.1.62), so a breakpoint in a brand-new class can stay unverified until the class is loaded. The plugin's `java-classes-redefined` handler only sees `classes`, not `notLoaded`; the class file scan is the workaround. Same issue.
 - [ ] **Services menu duplication** — the IDE's own `Run '…' with Hot Reload` entries and this plugin's `Hot Reload: Run/Debug` entries both appear; no API to hide either.
 - [ ] **No agent on Maven/Gradle goal, JUnit, Tomcat, remote/container run targets** — `[[contributes.javaAgents]]` only covers Application / Spring Boot / JAR Application on a local machine.
 - [ ] **MCP tool confirmation cannot be answered by the calling agent** — `weigram_hotreload__run` / `__debug` are `destructive`, so OpenIDEA asks the user for every call and the agent's call blocks on a dialog no external agent can dismiss; the tools also return no run id, so an agent that started the JVM cannot follow or stop it. Neither is configurable from `plugin.toml` (no "confirm once" / `readOnly` variant that still launches, no run id in any plugin-visible result). Blocked on the plugin API; until then the loop stays human-in-the-loop for process start.

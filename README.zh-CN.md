@@ -11,7 +11,7 @@ OpenIDEA 0.1.50+ 会自动加结构热更需要的 VM option，不需要手动�
 
 插件 ID：`weigram.hotreload`（社区市场 publisher `weigram`）。
 
-需要 **OpenIDEA 0.1.61**（Plugin API 1.24）。
+需要 **OpenIDEA 0.1.62**（Plugin API 1.25）。
 
 agent 的内核是 **HotSwapAgent 2.0.5**：类重定义、Spring bean/controller/AOP 重处理都由它负责；
 Mapper XML 由本插件的自研 reloader 负责（HA 的 MyBatis/MyBatis-Plus 插件被禁用，避免重复解析和代理冲突）。
@@ -540,7 +540,7 @@ IDE 测试使用 `test/fixture-structure/.openidea/run.toml` 本地运行配置�
 ### 需要上游（已提 issue）
 
 - [x] **Debug 会话里的框架刷新**：Plugin API 1.23 / OpenIDEA 0.1.60 增加了 `java-classes-redefined` 事件；插件订阅后，1.7.0 由 agent 把刚编译的 Spring 类补注册进 bean 定义，不再重定义类，断点保持有效。见 [#9193](https://github.com/l0ng-ai/openidea/issues/9193)
-- [ ] **IDE 忽略 `notLoaded`**：`java-debug` 仍会返回没能重定义的新类，而 `src/features/debugger/hotswap.ts` 在 v0.1.61 里仍只读 `changedClasses`；全新类里的断点要等类被加载才会校验。插件的 `java-classes-redefined` 处理函数也只能拿到 `classes`，拿不到 `notLoaded`，目前靠扫描 class 文件绕过。同一个 issue。
+- [ ] **IDE 忽略 `notLoaded`**：`java-debug` 仍会返回没能重定义的新类，而 `src/features/debugger/hotswap.ts` 在 v0.1.62 里仍只读 `changedClasses`；全新类里的断点要等类被加载才会校验。插件的 `java-classes-redefined` 处理函数也只能拿到 `classes`，拿不到 `notLoaded`，目前靠扫描 class 文件绕过。同一个 issue。
 - [ ] **Services 菜单重复**：IDE 自己生成的 `Run '…' with Hot Reload` 和本插件的 `Hot Reload: Run/Debug` 会同时出现，没有 API 能隐藏其中一套。
 - [ ] **Maven/Gradle goal、JUnit、Tomcat、远程/容器运行目标没有 agent**：`[[contributes.javaAgents]]` 只覆盖本机的 Application / Spring Boot / JAR Application。
 - [ ] **MCP 工具的确认无法由调用方 agent 回答**：`weigram_hotreload__run` / `__debug` 是 `destructive`，每次调用 IDE 都会要求用户确认，外部 agent 的调用会卡在一个它无法关闭的对话框上；工具也不返回 run id，agent 即使启动了 JVM 也没法跟踪或停止它。这两点都没法从 `plugin.toml` 配置（没有“确认一次”或仍能启动的 `readOnly` 变体，插件可见的结果里也没有 run id）。需要上游提供 API；在那之前“启动进程”这一步仍然要人参与。
